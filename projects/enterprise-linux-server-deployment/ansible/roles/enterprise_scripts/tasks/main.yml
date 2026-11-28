@@ -84,7 +84,7 @@
     minute: "{{ enterprise_backup_minute }}"
     hour: "{{ enterprise_backup_hour }}"
     job: >-
-      unmask 0027
+      unmask 0027;
       BACKUP-DIR={{ enterprise_backup_dir }}
       RETENTION_DAYS={{ enterprise_backup_retention_days }}
       {{ enterprise_scripts_install_dir }}/backup.sh >> {{ enterprise_log_dir }}/backup.log 2>&1
@@ -95,6 +95,6 @@
     user: root
     minute: "{{ enterprise_disk_monitor_minute }}"
     job: >-
-      unmask 0027
+      unmask 0027;
       THRESHOLD={{ enterprise_disk_threshold }}
       {{ enterprise_scripts_install_dir }}/disk-monitor.sh >> {{ enterprise_log_dir }}/disk-monitor.log 2>&1

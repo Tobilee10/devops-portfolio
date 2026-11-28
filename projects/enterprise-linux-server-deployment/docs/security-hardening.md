@@ -90,7 +90,7 @@ AllowTcpForwarding no
 ClientAliveInterval 300
 ClientAliveCountMax 3
 ```
-![ssh-config]
+![ssh-config](../screenshots/security/ssh-config.png)
 
 ### Validate and Apply Changes
 
@@ -102,11 +102,11 @@ ClientAliveCountMax 3
 
     sudo systemctl reload ssh
 
-![validate-ssh]
+![validate-ssh](../screenshots/security/validate-ssh.png)
 
 Open a second terminal and confirm that a new SSH connection works before closing the existing session.
 
-![second-terminal-login]
+![second-terminal-login](../screenshots/security/second-terminal-login.png)
 
 
 ## UFW Firewall Configuration
@@ -120,7 +120,7 @@ The objective is to allow only necessary network traffic.
 ### Inspect Firewall Status
 
     sudo ufw status verbose
-![ufw-status]
+![ufw-status](../screenshots/security/ufw-status.png)
 
 ### Configure Default Policies
 
@@ -128,14 +128,14 @@ The objective is to allow only necessary network traffic.
 sudo ufw default deny incoming
 sudo ufw default allow outgoing
 ```
-![ufw-default]()
+![ufw-default](../screenshots/security/ufw-default.png)
 
 ### Allow SSH Access
 
 Before enabling UFW, allow SSH from the approved administrator IP address.
 
     sudo ufw allow from <ADMIN_IP>/32 to any port 22 proto tcp
-![ssh-admin]
+![ssh-admin](../screenshots/security/allow-ssh-admin.png)
 
 > **NB:** Replace "<ADMIN_IP>" with the actual trusted public IP address.
 
@@ -147,7 +147,7 @@ For an HTTP web server:
 
     sudo ufw allow 80/tcp
 
-![web-traffic]
+![web-traffic](../screenshots/security/web-traffic-allow.png)
 
 
 ### Enable UFW
@@ -157,7 +157,7 @@ For an HTTP web server:
 **Verify the rules:**
 
     sudo ufw status numbered
-![ufw-enable]()
+![ufw-enable](../screenshots/security/ufw-enable.png)
 
 > **NB:** Security consideration ---> AWS Security Groups and UFW operate at different layers. Both must be configured consistently. Do not expose unnecessary ports.
 
@@ -175,7 +175,7 @@ It helps reduce SSH brute-force attempts and other automated login attacks.
 sudo apt update
 sudo apt install -y fail2ban
 ```
-![fail2ban-install]
+![fail2ban-install](../screenshots/security/fail2ban-install.png)
 
 ### Configure Fail2ban
 
@@ -199,7 +199,7 @@ enabled = true
 port = ssh
 logpath = %(sshd_log)s
 ```
-![fail2ban-config]
+![fail2ban-config](../screenshots/security/fail2ban-config.png)
 
 **Configuration explanation:**
 
@@ -214,24 +214,24 @@ logpath = %(sshd_log)s
 ### Enable and Start Fail2ban
 
     sudo systemctl enable --now fail2ban
-![enable-fail2ban]
+![enable-fail2ban](../screenshots/security/enable-fail2ban.png)
 
 **Verify service status:**
 
     sudo systemctl status fail2ban --no-pager
-![status-fail2ban]
+![status-fail2ban](../screenshots/security/status-fail2ban.png)
 
 ### Verify SSH Protection
 
 **Check active jails:**
 
     sudo fail2ban-client status
-![active-jail]
+![active-jail](../screenshots/security/active-jail.png)
 
 **Check the SSH jail:**
 
     sudo fail2ban-client status sshd
-![jail-list]
+![jail-list](../screenshots/security/jail-list.png)
 
 ### Unban an IP Address
 
@@ -272,7 +272,7 @@ getent group sudo
 ### Create an Administrative User
 
     sudo useradd -m -s /bin/bash sysadmin
-![useradd]
+![useradd](../screenshots/security/useadd.png)
 
 **User requires administrative privileges:**
 
@@ -282,7 +282,7 @@ Verify group membership:
 
     id sysadmin
 
-![verify]
+![verify](../screenshots/security/verify-group.png)
 
 ### Apply Appropriate Permissions
 
@@ -295,7 +295,7 @@ Verify ownership and permissions:
 ls -ld ~/.ssh
 ls -l ~/.ssh/authorized_keys
 ```
-![verify-ownership]
+![verify-ownership](../screenshots/security/verify-ownership.png)
 
 ### Security Considerations
 
@@ -325,7 +325,7 @@ Review package changes before confirming the operation.
 
     apt list --upgradable
 
-![list-upgrades]
+![list-upgrades](../screenshots/security/list-upgarde.png)
 
 
 ## Log Monitoring and Auditing
@@ -335,15 +335,17 @@ System logs provide information about authentication attempts, service failures,
 ### Review System Logs
 
     sudo journalctl -p warning -n 50 --no-pager
+![warning](../screenshots/security/journal-warning.png)
 
 ### Review SSH Logs
 
     sudo journalctl -u ssh -n 50 --no-pager
+![ssh-log](../screenshots/security/journal-ssh.png)
 
 ### Review Fail2ban Logs
 
     sudo journalctl -u fail2ban -n 50 --no-pager
-
+![journal-fail2ban](../screenshots/security/journal-fail2ban.png)
 
 ##  AWS-Level Security Controls
 
@@ -359,6 +361,7 @@ The Linux server will also use AWS security controls.
 ### Encryption
 
 Enable encryption for the server's EBS volume to protect stored data.
+![ebs-encryption](../screenshots/security/ebs-encryption.png)
 
 ### IAM and Administrative Access
 

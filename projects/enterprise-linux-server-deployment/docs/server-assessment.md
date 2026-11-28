@@ -51,7 +51,7 @@ cat /etc/os-release
 
     Identify the Linux distribution, release, and operating system details.
 
-![os-release]()
+![os-release](../screenshots/assessment/os-release.png)
 
 ### Kernel Version
 
@@ -63,7 +63,7 @@ cat /etc/os-release
 
     Identify the running Linux kernel version.
 
-![kernel-v]()
+![kernel-v](../screenshots/assessment/kernel-version.png)
 
 ### Hostname
 
@@ -75,7 +75,7 @@ cat /etc/os-release
 
     Inspect the server hostname and operating system information.
 
-![hostname]()
+![hostname](../screenshots/assessment/hostnamectl.png)
 
 ### CPU Assessment
 
@@ -86,7 +86,7 @@ cat /etc/os-release
 **Purpose:**
 
     Inspect CPU architecture, processor count, and CPU characteristics.
-![lscpu]
+![lscpu](../screenshots/assessment/lscpu.png)
 
 **Additional command:**
 
@@ -96,7 +96,7 @@ cat /etc/os-release
 
     Identify the number of available processing units.
 
-![nproc]
+![nproc](../screenshots/assessment/nproc.png)
 
 ### Memory Assessment
 
@@ -107,7 +107,7 @@ cat /etc/os-release
 **Purpose:**
 
     Inspect total memory, used memory, available memory, and swap.
-![memory]()
+![memory](../screenshots/assessment/memory.png)
 
 **Additional command:**
 
@@ -117,7 +117,7 @@ cat /etc/os-release
 
     Check whether swap space is configured.
 
-![swapon]()
+![swapon](../screenshots/assessment/swapon.png)
 
 ### Disk and Storage Assessment
 
@@ -126,16 +126,16 @@ cat /etc/os-release
 ```bash
 df -h
 ```
-![disk-space]
+![disk-space](../screenshots/assessment/disk-size.png)
 
 ```bash
 lsblk
 ```
-![block-device]
+![block-device](../screenshots/assessment/block-device.png)
 ```bash
 sudo fdisk -l
 ```
-![disk-partitioning]
+![disk-partitioning](../screenshots/assessment/disk-partition.png)
 
 **Purpose:**
 
@@ -168,7 +168,7 @@ Purpose:
 
 Test basic outbound network connectivity where ICMP traffic is permitted.
 
-![network]
+![network](../screenshots/assessment/network.png)
 
 ### User and Permission Assessment
 
@@ -194,7 +194,7 @@ Additional command:
 
 > Sensitive account information should not be published unnecessarily.
 
-![user]
+![user](../screenshots/assessment/user-management.png)
 
 ### SSH Service Assessment
 
@@ -205,7 +205,7 @@ Additional command:
 **Purpose:**
 
     Verify whether the SSH service is active.
-![ssh-status]
+![ssh-status](../screenshots/assessment/ssh-status.png)
 
 **Inspect SSH configuration:**
 
@@ -214,7 +214,7 @@ Additional command:
 Purpose:
 
     Validate the SSH daemon configuration.
-![ssh-confgiguration]
+![ssh-confgiguration](../screenshots/assessment/sshd-configuration.png)
 
 **Review effective SSH settings:**
 
@@ -223,7 +223,7 @@ Purpose:
 **Purpose:**
 
     Inspect the effective SSH daemon configuration.
-![ssh-setttings]
+![ssh-setttings](../screenshots/assessment/ssh-setting.png)
 
 
 ### Firewall Assessment
@@ -238,7 +238,7 @@ Purpose:
 
     Review the firewall rules before making changes.
 
-![uncomplicated-firewall-status]()
+![uncomplicated-firewall-status](../screenshots/assessment/firewall.png)
 
 ### Running Services Assessment
 
@@ -249,7 +249,7 @@ Purpose:
 **Purpose:**
 
     Identify currently running system services.
-![running-services]
+![running-services](../screenshots/assessment/service-running.png)
 
 **Check failed services:**
 
@@ -258,7 +258,7 @@ Purpose:
 **Purpose:**
 
     Identify services that have entered a failed state.
-![failed-services]
+![failed-services](../screenshots/assessment/failed-service.png)
 
 
 ### System Load and Uptime
@@ -273,7 +273,7 @@ top -b -n 1 | head -20
 
     Inspect server uptime, load averages, and current resource utilization.
 
-![process]
+![process](../screenshots/assessment/uptime.png)
 
 ### Log Assessment
 
@@ -293,7 +293,7 @@ Identify recent warning and error messages.
 
     Inspect recent SSH service events.
 
-![ssh-service-event]()
+![ssh-service-event](../screenshots/assessment/journalctl-ssh.png)
 
 ### Initial Findings
 
@@ -301,17 +301,17 @@ This section will summarize the results of the initial server assessment.
 
 |Area| Finding| Action Required
 |-----|----------|--------------|
-|Operating system| Pending| Verify OS release
-|Kernel| Pending| Record kernel version
-|CPU| Pending| Review available resources
-|Memory| Pending| Review memory utilization
-|Storage| Pending| Review disk usage
-|Networking| Pending| Verify connectivity
-|Users| Pending| Review privileges
-|SSH| Pending| Review access configuration
-|Firewall| Pending| Review firewall rules
-|Services| Pending| Identify unnecessary services
-|Logs| Pending| Investigate warnings and errors
+|Operating system| Ubuntu 26.04.1 LTS| Verify OS release
+|Kernel| 7.0.0-1017-aws | Record kernel version
+|CPU| 2 | Review available resources
+|Memory| 3.8 GiB total [3.2 GiB available and 603Mi used]| Review memory utilization
+|Storage| 28GB total  [2.6 Gb used and 26Gb free] | Review disk usage
+|Networking| 'enX0' UP (10.0.1.121/24); outbound & DNS OK; listening on :22 (SSH), :80 (HTTP) | Verify connectivity
+|Users| 'ubuntu' and 'sysadmin' [sudo enabled]; 1 SSH key| Review privileges
+| SSH | Port 22; `PermitRootLogin prohibit-password`; `PasswordAuthentication no`; active | Review access configuration |
+| Firewall | UFW active (default deny incoming, allow outgoing); SSH (22/tcp) restricted; AWS SG aligned | Review firewall rules |
+| Services | 24 running units (core OS, `ssh`, `ssm-agent`); 0 failed; no unnecessary daemons | Identify unnecessary services |
+| Logs | 0 critical kernel/systemd errors; routine SSH probe noise in `auth.log` | Investigate warnings and errors |
 
 ### Post-Implementation Assessment
 

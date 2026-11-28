@@ -1,357 +1,132 @@
 # Monitoring System Troubleshooting Guide
 
-## 1. Introduction
+Diagnostic workflows, validation commands, and remediation procedures for **Node Exporter**, **Prometheus**, **Grafana**, **Alertmanager**, and **Docker Compose** in **Enterprise Linux Server Deployment**.
 
-This guide documents common issues encountered when deploying, operating, and maintaining the monitoring stack in the `enterprise-linux-server-deployment` project (**Node Exporter**, **Prometheus**, **Grafana**, **Alertmanager**, and **Docker Compose**). It provides systematic diagnostic steps, validation commands, and corrective actions.
+For stack topology, deployment, and security controls, see [Monitoring README](./README.md), [Monitoring Architecture](./architecture.md), and [Monitoring Security](./security.md).
 
-## 2. Troubleshooting Methodology
+## 1. Triage Workflow & Quick Reference
 
-Follow this sequence when investigating a monitoring issue:
+Isolate the failing layer and change one variable at a time:
 
-1. Identify the affected component.
-2. Check the component's service or container status.
-3. Inspect its logs.
-4. Verify configuration files.
-5. Test network connectivity.
-6. Validate the relevant endpoint.
-7. Apply the correction.
-8. Restart or reload the affected component.
-9. Confirm that the problem is resolved.
+1. Identify the affected component and check service/container state.
+2. Inspect logs and validate configuration syntax before reloading or restarting.
+3. Verify network paths, firewall rules, and health endpoints, then confirm recovery.
 
-> **Best Practice:** Change one configuration at a time so the root cause remains clearly identifiable.
+| Component | Diagnostic Command / Endpoint | Primary Check |
+| :--- | :--- | :--- |
+| **Node Exporter** | `sudo systemctl status node_exporter --no-pager` | Service runtime state on EC2 |
+| **Node Exporter** | `sudo journalctl -u node_exporter -n 50 --no-pager` | Recent daemon logs |
+| **Prometheus** | `promtool check config /etc/prometheus/prometheus.yml` | Scrape and global config syntax |
+| **Prometheus** | `http://localhost:9090/targets` & `/alerts` | Target scrape health and `Pending`/`Firing` states |
+| **Grafana** | `docker logs enterprise-grafana` | Datasource, auth, or UI errors |
+| **Alertmanager** | `amtool check-config /etc/alertmanager/alertmanager.yml` | Routing, receiver, and SMTP syntax |
+| **Docker Compose** | `docker compose -f monitoring/docker-compose.yml ps` | Container status and health-check state |
+| **All Containers** | `docker logs <CONTAINER_NAME>` | Container stdout/stderr logs |
 
-## 3. Node Exporter Troubleshooting
+## 2. Host & Network Layer (Node Exporter & Docker Compose)
 
-### Problem: Node Exporter is not running
+### 2.1 Node Exporter Down or Unreachable
 
-Inspect service status, recent logs, the installed binary, and port `9100` on the EC2 server:
+Inspect the `systemd` unit, binary, listening socket, and local endpoint on the EC2 server:
 
 ```bash
 sudo systemctl status node_exporter --no-pager
 sudo journalctl -u node_exporter -n 50 --no-pager
 ls -l /usr/local/bin/node_exporter
 sudo ss -tulnp | grep 9100
+curl -sf http://localhost:9100/metrics | head -n 10
 ```
 
-**Corrective action & verification:**
+Restart and enable the unit if inactive:
 
 ```bash
-sudo systemctl restart node_exporter
-sudo systemctl enable node_exporter
-sudo systemctl is-active node_exporter
+sudo systemctl restart node_exporter && sudo systemctl enable node_exporter
 ```
 
-### Problem: Node Exporter metrics endpoint is inaccessible
+If `http://localhost:9100/metrics` succeeds on EC2 but `curl http://<EC2_PUBLIC_IP>:9100/metrics` fails from the workstation, verify that the EC2 Security Group allows inbound TCP `9100` from your workstation's current `/32` public IP (and check VPC NACLs/route tables).
 
-1. **Test locally on the EC2 server:**
-
-   ```bash
-   curl http://localhost:9100/metrics
-   ```
-
-   If this fails, investigate the `node_exporter` `systemd` service and port `9100` binding above.
-
-2. **Test remotely from the monitoring workstation:**
-
-   ```bash
-   curl http://YOUR_EC2_PUBLIC_IP:9100/metrics
-   ```
-
-   If local access succeeds but remote access fails, check:
-   * EC2 Security Group inbound rules (ensure TCP port `9100` allows traffic strictly from your workstation's `/32` public IP).
-   * VPC Network ACLs and route tables.
-   * Whether your workstation's public IP address has changed.
-
-## 4. Prometheus Troubleshooting
-
-### Problem: Prometheus container is restarting
-
-Check container state and logs:
+### 2.2 Docker Compose Unhealthy, Invalid Config, or Missing Data
 
 ```bash
-docker ps -a
+# Validate Compose YAML syntax and inspect container health
+docker compose -f monitoring/docker-compose.yml config -q
+docker compose -f monitoring/docker-compose.yml ps
+docker inspect --format='{{json .State.Health}}' enterprise-prometheus
+
+# Verify local loopback health endpoints (127.0.0.1)
+curl -sf http://localhost:9090/-/healthy
+curl -sf http://localhost:9093/-/healthy
+curl -sf http://localhost:3000/api/health
+```
+
+> **Volume Preservation Warning:** Check persistent volumes with `docker volume ls` (`prometheus_data`, `alertmanager_data`, `grafana_data`). Never run `docker compose down -v` unless you intentionally want to wipe stored metrics and dashboards.
+
+## 3. Prometheus & Alert Rules
+
+### 3.1 Container Restarting or Reload Failing
+
+Inspect container logs and validate `prometheus.yml` (use a temporary container if Prometheus is in a restart loop):
+
+```bash
 docker logs enterprise-prometheus
-```
 
-If the container is running, validate `prometheus.yml` directly:
-
-```bash
-docker exec enterprise-prometheus \
-  promtool check config /etc/prometheus/prometheus.yml
-```
-
-If the container exits immediately in a restart loop, validate the host configuration using a temporary container:
-
-```bash
-docker run --rm \
-  --entrypoint promtool \
+docker run --rm --entrypoint promtool \
   -v "$PWD/monitoring/prometheus:/etc/prometheus:ro" \
   prom/prometheus:latest \
   check config /etc/prometheus/prometheus.yml
 ```
 
-Correct any reported syntax or mount errors before restarting the service.
-
-### Problem: Prometheus target shows `DOWN`
-
-1. Open `http://localhost:9090/targets` and inspect the **Error** column for the failing target.
-2. Test connectivity from the monitoring workstation:
-
-   ```bash
-   curl http://YOUR_EC2_PUBLIC_IP:9100/metrics
-   ```
-
-3. Verify the target IP and port in `monitoring/prometheus/prometheus.yml`.
-4. After updating the configuration, validate and trigger a hot reload:
-
-   ```bash
-   docker exec enterprise-prometheus \
-     promtool check config /etc/prometheus/prometheus.yml
-
-   docker exec enterprise-prometheus \
-     wget -qO- --post-data='' http://localhost:9090/-/reload
-   ```
-
-### Problem: Prometheus is not collecting metrics
-
-Open the Prometheus expression browser at `http://localhost:9090` and query:
-
-* `up` — Should return `1` for every healthy target.
-* `node_cpu_seconds_total` — Confirms Node Exporter metrics are being ingested.
-
-If no data is returned, check target health at `/targets`, scrape configuration in `prometheus.yml`, and host clock synchronization (`timedatectl`).
-
-### Problem: Prometheus configuration reload fails
-
-Validate the configuration and inspect Prometheus logs before retrying the reload:
+Once valid, hot-reload Prometheus (requires `--web.enable-lifecycle`, otherwise restart the container):
 
 ```bash
-docker exec enterprise-prometheus \
-  promtool check config /etc/prometheus/prometheus.yml
-
-docker logs enterprise-prometheus
+docker exec enterprise-prometheus wget -qO- --post-data='' http://localhost:9090/-/reload
 ```
 
-*(Ensure Prometheus was started with `--web.enable-lifecycle` in `docker-compose.yml`; otherwise, restart the container via `docker compose -f monitoring/docker-compose.yml restart prometheus`.)*
+### 3.2 Target `DOWN`, Missing Metrics, or Unfired Alerts
 
-## 5. Alert Rule Troubleshooting
-
-### Problem: An alert remains `Pending`
-
-Open `http://localhost:9090/alerts` and verify:
-
-* Whether the PromQL expression returns a value.
-* Whether the value exceeds the configured threshold.
-* Whether the condition has remained true for the full `for:` duration (e.g., an alert with `for: 5m` stays `Pending` for five minutes before transitioning to `Firing`).
-* Whether alert labels and metric selectors match active series.
-
-### Problem: An alert does not fire
-
-1. Run the alert's PromQL expression directly in `http://localhost:9090` (for example, CPU utilization):
-
-   ```promql
-   100 * (
-     1 - avg by(instance) (
-       rate(node_cpu_seconds_total{mode="idle"}[5m])
-     )
-   )
-   ```
-
-2. Validate all mounted rule files inside the container:
-
-   ```bash
-   for file in monitoring/prometheus/alerts/*.yml; do
-       docker exec enterprise-prometheus \
-         promtool check rules \
-         "/etc/prometheus/alerts/$(basename "$file")" || break
-   done
-   ```
-
-3. Confirm that `rule_files` in `prometheus.yml` matches the container mount path (`/etc/prometheus/alerts/*.yml`).
-
-## 6. Grafana Troubleshooting
-
-### Problem: Grafana is inaccessible
-
-Check container status, logs, and the local health endpoint:
+* **Target `DOWN` / No metrics:** Inspect the **Error** column at `http://localhost:9090/targets`, verify `<EC2_PUBLIC_IP>:9100` in `monitoring/prometheus/prometheus.yml`, query `up` and `node_cpu_seconds_total` at `http://localhost:9090`, and check host clock sync (`timedatectl`).
+* **Alert stuck in `Pending` or never firing:** Confirm `rule_files` points to `/etc/prometheus/alerts/*.yml`, test the PromQL expression directly in Prometheus, verify the `for:` duration has elapsed, and validate all mounted rule files:
 
 ```bash
-docker ps
-docker logs enterprise-grafana
-curl http://localhost:3000/api/health
+for file in monitoring/prometheus/alerts/*.yml; do
+  docker exec enterprise-prometheus \
+    promtool check rules "/etc/prometheus/alerts/$(basename "$file")" || break
+done
 ```
 
-Confirm that host port `3000` is bound to `127.0.0.1` in `docker-compose.yml`.
+## 4. Grafana Visualization
 
-### Problem: Grafana cannot connect to Prometheus
+* **Grafana inaccessible:** Confirm `enterprise-grafana` is `Up`, port `3000` binds to `127.0.0.1`, and `http://localhost:3000/api/health` responds.
+* **Cannot connect to Prometheus:** Under **Connections -> Data sources -> Prometheus**, set the URL to `http://prometheus:9090` (not `localhost:9090`, which resolves to the Grafana container itself) and click **Save & test**.
+* **Panels show `No data`:** Verify datasource health, confirm targets are `UP` at `http://localhost:9090/targets`, check the dashboard time picker in the top-right corner, and run the panel's PromQL query directly in Prometheus.
 
-Navigate to **Grafana → Connections → Data sources → Prometheus** and confirm the server URL is:
+## 5. Alertmanager & Gmail SMTP
 
-```text
-http://prometheus:9090
-```
+### 5.1 Container Restarting or Routes Not Matching
 
-> **Note:** Do not use `localhost:9090` as the data source URL—inside the Grafana container, `localhost` refers to the Grafana container itself rather than Prometheus.
-
-Click **Save & test** to verify connectivity.
-
-### Problem: Grafana dashboard displays `No data`
-
-Check the following in order:
-
-1. Prometheus data source connectivity (**Save & test**).
-2. Target health at `http://localhost:9090/targets`.
-3. The selected dashboard time range in the top-right corner of Grafana.
-4. Whether the underlying PromQL query returns data directly in Prometheus (`http://localhost:9090`).
-
-## 7. Alertmanager Troubleshooting
-
-### Problem: Alertmanager container is restarting
-
-Inspect container logs and validate `alertmanager.yml`:
+Validate configuration syntax and test `critical` and `warning` label routing with `amtool`:
 
 ```bash
 docker logs enterprise-alertmanager
 
-docker exec enterprise-alertmanager \
-  amtool check-config /etc/alertmanager/alertmanager.yml
-```
-
-If the container is in a restart loop, validate using a temporary container:
-
-```bash
-docker run --rm \
-  --entrypoint amtool \
+docker run --rm --entrypoint amtool \
   -v "$PWD/monitoring/alertmanager:/etc/alertmanager:ro" \
   prom/alertmanager:latest \
   check-config /etc/alertmanager/alertmanager.yml
+
+docker exec enterprise-alertmanager amtool config routes test \
+  --config.file=/etc/alertmanager/alertmanager.yml severity=critical
+
+docker exec enterprise-alertmanager amtool config routes test \
+  --config.file=/etc/alertmanager/alertmanager.yml severity=warning
 ```
 
-Confirm that both `alertmanager.yml` and `secrets/smtp_password` are properly mounted in `docker-compose.yml`.
+Confirm `monitoring/prometheus/prometheus.yml` points `alerting.alertmanagers` to `alertmanager:9093` on the same Docker network.
 
-### Problem: Alerts are not reaching Alertmanager
+### 5.2 Emails Not Delivered
 
-Verify the `alerting` block in `monitoring/prometheus/prometheus.yml`:
+Check `docker logs enterprise-alertmanager` for SMTP errors and verify:
 
-```yaml
-alerting:
-  alertmanagers:
-    - static_configs:
-        - targets:
-            - "alertmanager:9093"
-```
-
-Confirm that `enterprise-alertmanager` is running on the same Docker network as Prometheus and inspect `docker logs enterprise-prometheus` for notification delivery errors.
-
-### Problem: Alert routes do not match
-
-Test `critical` and `warning` label routing with `amtool`:
-
-```bash
-docker exec enterprise-alertmanager \
-  amtool config routes test \
-  --config.file=/etc/alertmanager/alertmanager.yml \
-  severity=critical
-
-docker exec enterprise-alertmanager \
-  amtool config routes test \
-  --config.file=/etc/alertmanager/alertmanager.yml \
-  severity=warning
-```
-
-Confirm that both commands resolve to the expected receiver (`email-alerts`).
-
-## 8. Gmail SMTP Troubleshooting
-
-### Problem: Email notifications are not delivered
-
-Inspect Alertmanager logs first:
-
-```bash
-docker logs enterprise-alertmanager
-```
-
-Verify the following items without exposing credentials:
-
-* **SMTP server & port:** `smtp.gmail.com:587` with TLS enabled (`smtp_require_tls: true`).
-* **Authentication:** A valid **Gmail App Password** is used (not your standard Google account password).
-* **Secret file:** Exists on the host and is readable inside the container:
-
-  ```bash
-  ls -l monitoring/alertmanager/secrets/
-  stat monitoring/alertmanager/secrets/smtp_password
-  ```
-
-* **Recipient & inbox:** Verify the `to:` address in `alertmanager.yml` and check the recipient's Spam/Junk folder.
-
-## 9. Docker Compose Troubleshooting
-
-### Problem: A container is unhealthy
-
-Inspect container statuses, health check output, and logs:
-
-```bash
-docker compose -f monitoring/docker-compose.yml ps
-docker inspect --format='{{json .State.Health}}' enterprise-prometheus
-docker logs CONTAINER_NAME
-```
-
-*(Replace `enterprise-prometheus` / `CONTAINER_NAME` with `enterprise-alertmanager` or `enterprise-grafana` as needed, and verify that the health-check utility—`wget` or `curl`—exists inside the image.)*
-
-### Problem: Docker Compose configuration is invalid
-
-Validate the Compose file syntax:
-
-```bash
-docker compose -f monitoring/docker-compose.yml config -q
-```
-
-If validation fails, inspect the reported YAML indentation, missing `.env` path, or volume mount error.
-
-### Problem: Monitoring data disappears after container recreation
-
-Verify that named volumes exist and are attached to the services:
-
-```bash
-docker volume ls
-```
-
-> **Warning:** Never run `docker compose down -v` unless you intentionally want to delete `prometheus_data`, `alertmanager_data`, and `grafana_data`.
-
-## 10. Network Troubleshooting
-
-Use these commands to verify listening ports, EC2 reachability, and local container health endpoints:
-
-```bash
-# Check listening ports on the host
-sudo ss -tulnp
-
-# Test Node Exporter locally (on EC2) and remotely (from workstation)
-curl http://localhost:9100/metrics
-curl http://YOUR_EC2_PUBLIC_IP:9100/metrics
-
-# Test local monitoring container health endpoints
-curl http://localhost:9090/-/healthy
-curl http://localhost:9093/-/healthy
-curl http://localhost:3000/api/health
-```
-
-*(Remember that Prometheus, Alertmanager, and Grafana ports are intentionally bound to `127.0.0.1`.)*
-
-## 11. Troubleshooting Quick Reference
-
-| Component | Diagnostic Command / Endpoint | Main Purpose |
-| :--- | :--- | :--- |
-| **Node Exporter** | `sudo systemctl status node_exporter` | Check service health |
-| **Node Exporter** | `sudo journalctl -u node_exporter -n 50` | Inspect service logs |
-| **Prometheus** | `promtool check config /etc/prometheus/prometheus.yml` | Validate configuration syntax |
-| **Prometheus** | `http://localhost:9090/targets` | Inspect target scrape health and errors |
-| **Prometheus** | `http://localhost:9090/alerts` | Inspect alert rule states (`Pending` / `Firing`) |
-| **Grafana** | `docker logs enterprise-grafana` | Inspect Grafana application logs |
-| **Alertmanager** | `amtool check-config /etc/alertmanager/alertmanager.yml` | Validate Alertmanager configuration |
-| **Docker Compose** | `docker compose -f monitoring/docker-compose.yml ps` | Inspect container health status |
-| **Docker** | `docker logs CONTAINER_NAME` | Inspect individual container logs |
-
-## 12. Conclusion
-
-Effective monitoring relies on repeatable diagnostics—isolating the failing layer, inspecting logs, validating configuration syntax before reloading, and verifying end-to-end recovery. Together with the architecture and deployment guides, this troubleshooting reference completes the operational documentation for the `enterprise-linux-server-deployment` monitoring stack.
+* `smtp.gmail.com:587` with `smtp_require_tls: true` and a valid **Gmail App Password** (not your main account password).
+* `monitoring/alertmanager/secrets/smtp_password` exists, is mounted into the container, and has readable permissions (`ls -l monitoring/alertmanager/secrets/`).
+* The recipient `to:` address in `alertmanager.yml` is accurate and messages are not in Spam/Junk.

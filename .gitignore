@@ -1,4 +1,6 @@
 **/ansible-example/*
+**/docs/test-problem-statement.md
+**/docs/test-deployment-guide.md
 README-backup.md
 # Environment variables and secrets
 .env

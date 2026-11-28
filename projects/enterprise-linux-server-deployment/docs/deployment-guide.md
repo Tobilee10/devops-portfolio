@@ -1,97 +1,18 @@
-# Enterprise Linux Server Deployment – Deployment Guide
+# Enterprise Linux Server Deployment Guide
 
-## Introduction
+This guide outlines the end-to-end process for cloning, provisioning, configuring, and verifying the Enterprise Linux Server infrastructure on AWS. 
 
-This document provides the step-by-step procedure for deploying, configuring, securing, and managing an Ubuntu Linux server on Amazon Web Services (AWS).
+For high-level design and background context, refer to [docs/architecture.md](docs/architecture.md) and [docs/problem-statement.md](docs/problem-statement.md).
 
-The deployment demonstrates practical Linux system administration and DevOps practices using AWS EC2, Bash, Ansible, Nginx, monitoring tools, and security configurations.
+---
 
-Project Status: Deployment Guide – Prepared, Implementation Pending
+## 1. Prerequisites
 
-## Deployment Objectives
+Ensure your local Linux control workstation has the following configured before starting:
 
-The deployment aims to:
-
-- Provision an Ubuntu Linux server on AWS.
-- Establish secure administrative access.
-- Perform an initial server assessment.
-- Apply Linux security hardening.
-- Automate administrative tasks using Bash.
-- Manage server configuration using Ansible.
-- Install and configure Nginx.
-- Implement monitoring and backup procedures.
-- Test and document the completed environment.
-
-## Prerequisites
-
-Before beginning deployment, ensure the following are available:
-
-**Local workstation**
-
-- Linux operating system.
-- Internet connectivity.
-- SSH client.
-- Git.
-- Bash.
-- Python 3.
-- Ansible.
-- AWS CLI.
-
-**AWS requirements**
-
-- An active AWS account.
-- Permission to create and manage EC2 resources.
-- An approved AWS region.
-- An approved project budget.
-- A dedicated EC2 SSH key pair.
-
-**Knowledge requirements**
-
-- Basic Linux administration.
-- SSH authentication.
-- AWS EC2 fundamentals.
-- Linux networking and permissions.
-- Basic Bash scripting.
-- Basic Ansible concepts.
-
-## Infrastructure Configuration
-
-The planned infrastructure configuration is:
-
-|Component| Planned configuration|
-|----------|-------------------|
-|Cloud provider| AWS
-|Region| us-east-2
-|Operating system| Ubuntu Server 24.04 LTS
-|Instance type| t3.medium
-|vCPU| 2
-|Memory| 4 GiB
-|Root storage| 30 GiB gp3
-|Storage encryption| Enabled
-|Network| VPC and public subnet
-|Access| Restricted SSH and optional SSM
-|Monitoring| Basic EC2 monitoring
-
-
-## Local Workstation Preparation
-
-Update the local Linux workstation:
+* **Tools:** `git`, `openssh-client`, `python3`, `ansible`, `aws-cli`, `docker`, and `docker-compose`
 ```bash
-sudo apt update
-sudo apt upgrade -y
-```
-> Install the required tools where they are not already available:
-
-```bash
-sudo apt install -y \
-  git \
-  curl \
-  wget \
-  unzip \
-  openssh-client \
-  python3 \
-  python3-pip \
-  python3-venv
+sudo apt install -y git curl wget unzip openssh-client python3 python3-pip python3-venv
 ```
 **Verify the installed tools:**
 ```bash
@@ -101,355 +22,149 @@ python3 --version
 ansible --version
 aws --version
 ```
-If Ansible or AWS CLI is missing, install it using the appropriate official installation method.
+![local-statuion-prep](../screenshots/deployment/local-station-prep.png)
 
-## AWS EC2 Provisioning
+* **AWS Access:** Active AWS account with IAM permissions to manage EC2, VPC, and Security Groups, plus an approved region.
 
-### Step 1: Configure AWS infrastructure
+---
 
-Prepare the following resources:
+## 2. Repository Setup (New Developer Onboarding)
 
-- VPC.
-- Public subnet.
-- Internet Gateway and route table.
-- EC2 security group.
-- EC2 key pair.
-
-### Step 2: Create the EC2 instance
-
-Launch an EC2 instance using the approved configuration.
-
-Planned settings:
-
-- Name: enterprise-linux-server.
-- AMI: Ubuntu Server 24.04 LTS.
-- Instance type: t2.medium.
-- Storage: 30 GiB encrypted gp3.
-- Key pair: enterprise-linux-server-key.
-- Security group: dedicated project security group.
-
-### Step 3: Configure security group rules
-
-Apply the minimum required network access.
-
-Protocol| Port| Source| Purpose
-TCP| 22| Approved administrator IP| SSH
-TCP| 80| Only if required| HTTP
-![security-group]()
-
-Do not expose SSH or monitoring interfaces to the entire internet unnecessarily.
-
-### Step 4: Verify instance status
-
-Confirm that:
-
-- Instance state is running.
-- Instance status checks pass.
-- Public IP is available if using direct SSH.
-- The correct security group is attached.
-- The intended EBS volume is attached.
-
-![instance-status]
-
-## Secure Server Access
-
-Set appropriate permissions on the private key:
-
-  chmod 400 enterprise-linux-server-key.pem
-![private-key-permission](../)
-**Connect to the instance:**
-
-  ssh -i enterprise-linux-server-key.pem ubuntu@18.219.51.94
-
-![screenshot-ssh-login]()
-
-**Verify the connection:**
+Clone the repository to your local Linux workstation and prepare the workspace:
 
 ```bash
-whoami
-hostname
-uptime
+git clone <YOUR_REPOSITORY_URL>
+cd <REPOSITORY_DIRECTORY>
 ```
 
-## Initial Server Assessment
+Ensure all administrative Bash scripts are executable:
 
-After connecting, collect baseline system information.
 ```bash
-hostnamectl
-uname -r
-cat /etc/os-release
-lscpu
-free -h
-df -h
-lsblk
-ip addr
-ip route
-sudo systemctl --failed
-sudo systemctl status ssh --no-pager
-sudo ufw status verbose
+chmod +x scripts/*.sh
 ```
-The actual result is recorded in:
-  docs/server-assessment.md
+![scripts](../screenshots/deployment/script-executable.png)
+---
 
-This baseline will help compare the server's condition before and after configuration.
+## 3. AWS Infrastructure Provisioning
 
-## Linux Security Hardening
+1. **Network & Security:** Prepare a VPC, public subnet, Internet Gateway, and a dedicated Security Group restricting inbound traffic strictly to approved administrator IPs:
+   * **SSH (TCP 22):** Approved Admin IP only
+   * **HTTP (TCP 80):** Only if required
+![security-group](../screenshots/deployment/security-group.png)
 
-The following security measures are planned:
+2. **Compute:** Launch an EC2 instance with the following baseline specifications:
+   * **Name:** `enterprise-linux-server`
+   * **OS/AMI:** Ubuntu Server 26.04 LTS
+   * **Instance Type:** `t2.medium`
+   * **Storage:** 30 GiB encrypted `gp3`
+   * **Key Pair:** `enterprise-linux-server-key`
+![instance-status](../screenshots/deployment/instance-status.png)
 
-1. Review SSH configuration.
-2. Restrict SSH access to approved sources.
-3. Review administrative users and groups.
-4. Apply least-privilege permissions.
-5. Configure UFW firewall rules.
-6. Apply security updates.
-7. Review running services.
-8. Configure log management.
-9. Verify file permissions.
-10. Document security changes.
+3. **Key Permissions:** Move your downloaded `.pem` key to `~/.ssh/` and restrict its permissions:
+   ```bash
+   mv enterprise-linux-server-key.pem ~/.ssh/
+   chmod 400 ~/.ssh/enterprise-linux-server-key.pem
+   ```
+![private-key-permission](../screenshots/deployment/private-key.png)
 
-Before changing SSH settings, validate the configuration and keep an existing administrative session open.
+---
 
-  **SSH configuration validation:**
+## 4. Initial Access & Baseline Assessment
 
-sudo sshd -t
+Connect to the provisioned instance via SSH:
 
-Do not disable password authentication or change SSH access settings until key-based access has been tested successfully.
+```bash
+ssh -i ~/.ssh/enterprise-linux-server-key.pem ubuntu@<EC2_PUBLIC_IP>
+```
+![screenshot-ssh-login](../screenshots/deployment/ssh-login.png)
 
-The documented implementation control is in:
+Collect initial system metrics (`hostnamectl`, `uname -r`, `free -h`, `df -h`, `sudo ufw status verbose`) to establish a pre-configuration baseline. Record or compare your findings against [docs/server-assessment.md](docs/server-assessment.md).
 
-  docs/security-hardening.md
+---
 
-##  Bash Automation
+## 5. Configuration Management & Hardening (Ansible)
 
-The project will use Bash scripts to automate routine administrative operations.
+All server hardening, user management, firewall rules (UFW), Fail2ban setup, and cron schedules are automated via Ansible from your local workstation.
 
-Planned scripts:
-
-|Script| Responsibility |
-|---------|--------------|
-|scripts/system-health-check.sh| Check system health |
-|scripts/disk-monitor.sh| Monitor disk usage |
-|scripts/backup.sh| Perform backup operations |
-|scripts/user-management.sh| Assist with user management |
-
-**Make scripts executable:**
-
-  chmod +x scripts/*.sh
-
-Test each script individually before using it in an automated workflow.
-
-## Ansible Configuration Management
-
-The local Linux workstation will act as the Ansible control node.
-
-### Step 1: Configure inventory
-
-Create or update:
-
-  ansible/inventory/hosts.ini
+### Step 1: Configure Inventory
+Update `ansible/inventory/inventory.ini` with your EC2 instance's public IP:
 
 ```ini
 [linux_servers]
-enterprise-linux-server ansible_host=<PUBLIC_IP>
-ansible_user=ubuntu 
-ansible_ssh_private_key_file=~/.ssh/enterprise-linux-server-key.pem
+enterprise-linux-server ansible_host=<EC2_PUBLIC_IP> ansible_user=ubuntu ansible_ssh_private_key_file=~/.ssh/enterprise-linux-server-key.pem
 ```
 
-Use the actual IP address and secure private-key location.
+### Step 2: Verify Connectivity & Syntax
+Test the SSH connection via Ansible and validate the playbook syntax:
 
-### Step 2: Test connectivity
+```bash
+cd ansible
+ansible linux_servers -i inventory/inventory.ini -m ping
+```
+![ping-server](../screenshots/deployment/ping-server.png)
 
-ansible linux_servers -i ansible/inventory/hosts.ini -m ping
+```bash
+ansible-playbook playbooks/site.yml --syntax-check
+```
+![syntax-check](../screenshots/deployment/syntax-check.png)
 
-Step 3: Implement playbooks
+### Step 3: Execute Deployment Playbook
+Apply the server configuration and security hardening:
 
-Create playbooks for:
+```bash
+ansible-playbook -i inventory/inventory.ini playbooks/site.yml
+```
+![run-playbook](../screenshots/deployment/ansible-deployed.png)
 
-- Package management.
-- User management.
-- SSH hardening.
-- Firewall configuration.
-- Nginx installation.
-- Service management.
+> **Note:** For detailed manual security controls and verification steps applied by this playbook, see [docs/security-hardening.md](docs/security-hardening.md).
 
-Step 4: Validate configuration
+---
 
-Run Ansible syntax checks before execution:
+## 6. Sub-System Deployment Guides
 
-ansible-playbook --syntax-check \
-  ansible/playbooks/site.yml
+To keep this primary guide concise, detailed setup procedures for backups and monitoring are maintained in dedicated documents:
 
-Run playbooks against the intended inventory and verify the resulting configuration.
+* **Backups & Disaster Recovery:** Automated daily backups are scheduled via Ansible using `scripts/backup.sh`. For storage verification and mandatory restoration testing, follow [docs/backup-and-recovery.md](docs/backup-and-recovery.md).
+* **Monitoring Stack (Prometheus, Grafana, Alertmanager):** The local Docker-based monitoring stack and EC2 Node Exporter integration are documented in [docs/monitoring/deployment-guide.md](docs/monitoring/deployment-guide.md) (see [docs/monitoring/README.md](docs/monitoring/README.md) for the full monitoring index).
 
-1.  Nginx Deployment
+---
 
-Install Nginx using the approved package-management method or an Ansible playbook.
+## 7. Post-Deployment Verification
 
-For manual installation:
+Run a final health check to confirm the environment is operational:
 
-sudo apt update
-sudo apt install -y nginx
+1. **Verify OS & Services (on EC2):**
+   ```bash
+   sudo systemctl --failed
+   sudo ufw status verbose
+   sudo systemctl status fail2ban --no-pager
+   sudo sshd -t
+   ```
+![os-verify](../screenshots/deployment/verify-os.png)
+![verify-security](../screenshots/deployment/verify-security.png)
+![verify-sevice](../screenshots/deployment/verify-service.png)
 
-Enable and start the service:
+2. **Verify Automation & Backups:** Confirm cron jobs are active (`crontab -l`) and `/var/backups/` is populated with appropriate permissions.
+   ```bash
+sudo crontab -l
+    ```
+![crontab](../screenshots/deployment/crontab.png)
 
-sudo systemctl enable nginx
-sudo systemctl start nginx
+    ```bash
+sudo ls -lh /var/backups/enterprise-linux-server/
+    ```
+![backup-list](../screenshots/deployment/backup-lsit.png)
 
-Verify service status:
+3. **Verify Monitoring:** Confirm targets are `UP` in Prometheus and dashboards are receiving metrics as outlined in [docs/monitoring/deployment-guide.md](docs/monitoring/deployment-guide.md).
 
-sudo systemctl status nginx --no-pager
+---
 
-Validate the configuration:
+## 8. Operational Runbooks
 
-sudo nginx -t
+For ongoing maintenance, troubleshooting, and teardown, refer to the respective guides:
 
-If HTTP access is enabled, test the server using its public address.
-
-13. Monitoring Implementation
-
-Monitoring will be introduced after the server's baseline configuration is complete.
-
-Planned monitoring capabilities:
-
-- CPU utilization.
-- Memory utilization.
-- Disk utilization.
-- Network activity.
-- Service availability.
-
-Prometheus and Grafana are the planned monitoring tools.
-
-The final deployment approach will consider server capacity, network exposure, and AWS costs.
-
-Do not expose Grafana or Prometheus administrative interfaces publicly without appropriate access controls.
-
-14. Backup Implementation
-
-The backup procedure will demonstrate:
-
-- Identifying important files.
-- Creating backups.
-- Verifying backup integrity.
-- Managing backup retention.
-- Performing recovery tests.
-
-The backup script will be tested using non-critical sample data first.
-
-Backup locations, retention periods, and storage costs must be documented.
-
-15. Testing and Verification
-
-After implementation, perform the following checks.
-
-Infrastructure
-
-- EC2 instance is running.
-- EC2 status checks pass.
-- EBS volume is attached and encrypted.
-- Security group rules match the approved design.
-
-Linux
-
-- SSH access works.
-- Administrative permissions are correct.
-- Firewall rules are active.
-- Required services are running.
-- Disk and memory utilization are healthy.
-
-Automation
-
-- Bash scripts execute successfully.
-- Ansible connectivity succeeds.
-- Playbooks pass syntax validation.
-- Configuration changes are verified.
-
-Web server
-
-- Nginx is running.
-- Nginx configuration passes validation.
-- HTTP or HTTPS responds as configured.
-
-Monitoring and backup
-
-- Expected metrics are available.
-- Dashboards display the intended metrics.
-- Backup files are created and verified.
-- Recovery procedures are tested.
-
-Record test results and evidence in the repository.
-
-16. Troubleshooting
-
-Common issues and their resolution procedures will be documented in:
-
-docs/troubleshooting.md
-
-Examples include:
-
-- SSH connection failures.
-- Permission denied errors.
-- Ansible connectivity problems.
-- Nginx startup failures.
-- Firewall restrictions.
-- Disk space exhaustion.
-- Monitoring service failures.
-
-17. Security and Operational Considerations
-
-- Never commit passwords, API keys, or private keys.
-- Use least-privilege permissions.
-- Restrict inbound network traffic.
-- Keep the operating system updated.
-- Validate configuration before restarting critical services.
-- Monitor resource utilization.
-- Maintain verified backups.
-- Review AWS costs throughout the project.
-
-18. Decommissioning
-
-After completing the project and collecting evidence:
-
-1. Confirm that all required documentation is saved locally.
-2. Preserve screenshots, command outputs, and configuration examples.
-3. Check for important data that needs to be retained.
-4. Terminate the project EC2 instance.
-5. Review associated EBS volumes.
-6. Review snapshots and other created resources.
-7. Remove unused project-specific resources.
-8. Verify that no unnecessary billable resources remain.
-
-Refer to:
-
-docs/decommissioning-guide.md
-
-Do not delete shared resources or anything outside this project's scope.
-
-19. Deployment Evidence
-
-The following evidence will be collected:
-
-- EC2 instance configuration.
-- Successful SSH connection.
-- Linux system assessment.
-- Security hardening verification.
-- Firewall configuration.
-- Ansible connectivity test.
-- Nginx service status.
-- Bash script execution.
-- Monitoring dashboards.
-- Backup and recovery test results.
-
-Store appropriate evidence in:
-
-screenshots/
-
-Remove public IPs, private information, credentials, and other sensitive details before publishing evidence.
-
-20. Conclusion
-
-This deployment guide provides a repeatable approach to building and managing a Linux server environment on AWS.
-
-The project will demonstrate practical skills in Linux system administration, AWS infrastructure, security, automation, monitoring, backup, troubleshooting, and operational documentation.
-
-The guide will be updated throughout implementation to reflect the actual commands, configurations, test results, and lessons learned.
+| Document | Purpose |
+| :--- | :--- |
+| [docs/troubleshooting.md](docs/troubleshooting.md) | General Linux server and Ansible troubleshooting |
+| [docs/incident-response.md](docs/incident-response.md) | Security incident containment and recovery procedures |
+| [docs/decommissioning-guide.md](docs/decommissioning-guide.md) | Safe AWS resource cleanup and environment teardown |

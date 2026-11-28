@@ -1,97 +1,47 @@
-# Problem Statement: Enterprise Linux Server Deployment and Administration
+# Problem Statement: Enterprise Linux Server Deployment
 
-## Introduction
+This document defines the operational challenges, engineering objectives, and scope behind the **Enterprise Linux Server Deployment** project on AWS EC2.
 
-Linux servers are widely used by organizations to host applications, manage business services, store information, and support critical IT infrastructure.
+For system design and hands-on setup guides, refer to [docs/architecture.md](docs/architecture.md), [deployment.md](deployment.md), and [docs/monitoring/deployment-guide.md](docs/monitoring/deployment-guide.md).
 
-For these systems to operate reliably, they require proper configuration, security management, monitoring, automation, and regular maintenance.
+## 1. Repository & Project Context
 
-This project focuses on addressing common operational challenges associated with managing Linux servers in a cloud environment.
+To explore the automation scripts, Ansible playbooks, and operational runbooks built to solve these challenges, clone the repository:
 
-## Problem Identification
+```bash
+git clone <YOUR_REPOSITORY_URL>
+cd <REPOSITORY_DIRECTORY>
+```
 
-Managing Linux servers manually can introduce several operational challenges, particularly as infrastructure grows.
+## 2. Operational Challenges
 
-The major problems identified include:
+Managing cloud Linux servers manually introduces security, reliability, and scaling bottlenecks:
 
-### Inadequate Server Security
+* **Inadequate Server Security:** Weak SSH defaults, broad network exposure, overly permissive user accounts, and unpatched packages expose hosts to unauthorized access.
+* **Manual Administration Drift:** Repetitive tasks—user provisioning, package updates, service management, and routine checks—are slow and prone to human error when run ad hoc.
+* **Limited Observability:** Without real-time metrics and alerting, CPU spikes, memory exhaustion, disk saturation, and service failures go unnoticed until downtime occurs.
+* **Unverified Backups & Recovery:** Missing or untested backup routines risk permanent data loss during configuration errors or system failures.
+* **Fragmented Documentation:** Lack of standardized runbooks slows down onboarding, troubleshooting, incident response, and environment teardown.
 
-Poorly configured SSH access, weak user permissions, unrestricted network access, and delayed security updates can expose servers to unauthorized access and security threats.
+## 3. Engineering Objectives & Solutions
 
-### Manual Administration
+The goal of this project is to build a reproducible, secure, and observable Ubuntu Linux environment on AWS EC2 using standard DevOps practices:
 
-Repeated administrative tasks such as user management, system updates, service management, and routine maintenance can consume time and introduce human errors when performed manually.
+| Identified Problem | Implemented Solution | Reference Guide |
+| :--- | :--- | :--- |
+| **Inadequate Server Security** | Key-based SSH hardening, UFW firewall rules, Fail2ban intrusion prevention, least-privilege users, and encrypted EBS storage | [docs/security-hardening.md](docs/security-hardening.md) |
+| **Manual Administration Drift** | Idempotent **Ansible** playbooks/roles for configuration management and **Bash** scripts for scheduled system maintenance | [deployment.md](deployment.md) |
+| **Limited Observability** | **Node Exporter** (`:9100`), **Prometheus** (`:9090`), **Grafana** (`:3000`), and **Alertmanager** (`:9093`) with automated email alerts | [docs/monitoring/deployment-guide.md](docs/monitoring/deployment-guide.md) |
+| **Unverified Backups** | Automated daily Bash backup scheduling with documented restoration validation and EBS snapshot practices | [docs/backup-and-recovery.md](docs/backup-and-recovery.md) |
+| **Fragmented Documentation** | Modular runbooks covering architecture, deployment, troubleshooting, incident response, and resource decommissioning | [docs/architecture.md](docs/architecture.md) |
 
-### Insufficient Monitoring
+## 4. Key Deliverables & Outcomes
 
-Without proper monitoring, administrators may fail to identify high CPU utilization, memory exhaustion, disk space shortages, and service failures before they affect operations.
+* Hardened **Ubuntu Server 26.04 LTS** instance provisioned on AWS EC2 with strict Security Group boundaries.
+* Version-controlled **Ansible** configuration management and **Bash** operational automation (`scripts/`).
+* Full-stack metrics visualization and threshold-based alerting via **Prometheus**, **Grafana**, and **Alertmanager**.
+* End-to-end operational lifecycle documentation—from baseline server assessment through incident response and safe AWS cleanup ([docs/decommissioning-guide.md](docs/decommissioning-guide.md)).
 
-### Limited Backup and Recovery Procedures
+## 5. Scope Boundaries & Trade-offs
 
-Without documented backup and recovery procedures, system failures, accidental deletion, or configuration errors can result in service disruption and data loss.
-
-### Poor Operational Documentation
-
-Insufficient documentation makes troubleshooting, maintenance, knowledge transfer, and infrastructure recovery more difficult.
-
-## Project Goal
-
-The goal of this project is to implement a structured Linux server administration environment on AWS EC2 that demonstrates practical approaches to server deployment, security hardening, automation, monitoring, maintenance, and troubleshooting.
-
-## Proposed Solutions
-
-The following solutions will be implemented:
-
-|Identified Problem| Proposed Solution|
-|-------------------|------------------|
-|Inadequate server security| SSH hardening, firewall configuration, user and permission management
-|Manual administration| Bash scripting and Ansible automation
-|Insufficient monitoring| Prometheus and Grafana monitoring
-|Limited backup procedures| Automated backup scripts and documented recovery procedures
-|Poor documentation| Structured technical and operational documentation
-|Service interruptions| Service monitoring, troubleshooting, and incident response procedures
-
-## Project Scope
-
-This project covers:
-
-- Ubuntu Linux server deployment on AWS EC2.
-- Initial server assessment and resource monitoring.
-- Linux user and group administration.
-- SSH access management and security hardening.
-- Firewall configuration using UFW.
-- System package and service management.
-- Bash scripting for administrative automation.
-- Ansible configuration management.
-- Nginx installation and service administration.
-- Prometheus and Grafana monitoring.
-- Backup and recovery procedures.
-- Troubleshooting and incident response.
-- Infrastructure documentation and decommissioning.
-
-## Expected Outcomes
-
-At the completion of this project, the following outcomes are expected:
-
-- [x] A properly configured Ubuntu Linux server.
-- [x] Improved server access security and administrative controls.
-- [x] Automated routine administrative operations.
-- [x] Consistent configuration management using Ansible.
-- [x] Improved visibility into server resource utilization.
-- [x] Documented backup, troubleshooting, and recovery procedures.
-- [x] A reproducible and well-documented infrastructure deployment.
-- [x] Demonstrable practical Linux System Administration and DevOps experience.
-
-## Project Limitations
-
-This project is a learning and portfolio environment designed to demonstrate enterprise-inspired administration practices.
-
-It will use a temporary AWS EC2 environment and a controlled project budget.
-
-It is not intended to represent a fully production-certified enterprise infrastructure. Additional controls, testing, redundancy, and compliance requirements would be necessary before using a similar design for critical business workloads.
-
-## Conclusion
-
-This project provides practical experience in managing Linux infrastructure throughout its operational lifecycle, from initial deployment and security configuration to automation, monitoring, troubleshooting, and decommissioning.
-
-It demonstrates how structured system administration practices can improve server security, operational consistency, maintainability, and service reliability.
+This environment is designed as an enterprise-inspired portfolio implementation running on a budget-controlled AWS footprint and a local Linux control/monitoring workstation. While it enforces production-style security and automation patterns, achieving full multi-AZ high availability would require a dedicated always-on monitoring host, automated Terraform provisioning, off-host S3 backups, and external dead-man's-switch monitoring (detailed in [docs/architecture.md](docs/architecture.md)).
