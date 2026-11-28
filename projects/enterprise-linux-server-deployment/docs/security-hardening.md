@@ -1,84 +1,40 @@
 # Enterprise Linux Server Deployment – Security Hardening Guide
 
-## Introduction
+Operational security hardening runbook for securing an Ubuntu Linux server hosted on AWS EC2 in **Enterprise Linux Server Deployment**, covering SSH hardening, UFW firewall controls, Fail2ban intrusion prevention, user and permission hygiene, OS updates, audit logging, AWS controls, and backup/incident procedures.
 
-This document describes the security measures planned for the Enterprise Linux Server Deployment project.
+For architecture and observability controls, see [Monitoring README](./monitoring/README.md), [Monitoring Security](./monitoring/security.md), and [Incident Response](./incident-response.md).
 
-The objective is to secure an Ubuntu Linux server hosted on AWS EC2 by implementing practical Linux security controls, restricting unauthorized access, protecting administrative services, and improving system visibility.
+## 1. Security Architecture & Objectives
 
-The security implementation follows the principles of:
+Hardening is applied across defense-in-depth layers using least privilege, restricted network access, secure defaults, continuous log review, and timely patching:
 
-- Defense in depth.
-- Least privilege.
-- Secure configuration.
-- Restricted network access.
-- Continuous monitoring.
-- Regular security updates.
+| Security Layer | Security Control | Purpose |
+| :--- | :--- | :--- |
+| **AWS Network** | Security Groups & EBS Encryption | Restrict network traffic and protect stored volume data |
+| **Authentication** | SSH Keys & `sshd` Hardening | Enforce key-based login and disable weak authentication paths |
+| **Access Control** | Linux Users, `sudo` & File Modes | Enforce least privilege and protect sensitive configs/keys |
+| **Host Firewall** | UFW | Control inbound and outbound host traffic |
+| **Intrusion Prevention** | Fail2ban | Temporarily ban repeated authentication failures |
+| **System Maintenance** | APT Security Updates | Address known vulnerabilities and maintain stability |
+| **Audit & Monitoring** | `systemd` Journal Logs | Track authentication, service, and warning events |
+| **Recovery** | Backups & Incident Response | Support data integrity, recovery, and post-incident review |
 
-## Security Objectives
+## 2. SSH Security Hardening
 
-The security hardening process aims to:
+### 2.1 Inspect & Configure `sshd`
 
-- Secure remote administrative access.
-- Restrict unnecessary network traffic.
-- Protect SSH against brute-force attacks.
-- Manage users and permissions securely.
-- Keep the operating system updated.
-- Minimize unnecessary running services.
-- Protect sensitive configuration files.
-- Monitor authentication and system events.
-- Maintain secure backup procedures.
-- Verify the effectiveness of implemented controls.
-
-## Security Architecture
-
-The server will use multiple security layers:
-
-|Security Layer| Security Control| Purpose|
-|----------------|---------------|---------------|
-|AWS Network| Security Groups| Restrict network traffic
-|Authentication| SSH keys| Secure remote login
-|Access Control| Linux users and groups| Enforce least privilege
-|Host Firewall| UFW| Control server traffic
-|Intrusion Prevention| Fail2ban| Ban repeated authentication offenders
-|System Maintenance| Security updates| Address known vulnerabilities
-|File Security| Linux permissions| Protect sensitive files
-|Monitoring| System logs| Detect suspicious activities
-|Backup| Backup procedures| Support recovery
-
-## SSH Security Hardening
-
-### Purpose
-
-SSH provides remote administrative access to the Linux server. Poor SSH configuration can expose the server to unauthorized access attempts.
-
-The objective is to strengthen SSH authentication and restrict unnecessary access.
-
-### SSH Security Measures
-
-- Use SSH key-based authentication.
-- Restrict SSH access through the AWS security group.
-- Disable direct root login.
-- Disable password authentication after verifying key-based access.
-- Restrict administrative access to authorized users.
-- Use appropriate SSH configuration file permissions.
-- Monitor authentication logs.
-
-### Inspect SSH Configuration
+Inspect active and syntax-checked SSH configuration before making edits:
 
 ```bash
 sudo sshd -t
 sudo sshd -T
 ```
-![inspect-ssh]
 
-**Inspect the SSH configuration:**
+![inspect-ssh](../screenshots/security/inspect-ssh.png)
 
-    sudo nano /etc/ssh/sshd_config
+Edit `/etc/ssh/sshd_config` (`sudo nano /etc/ssh/sshd_config`) with hardened authentication and forwarding settings:
 
-**Recommended security settings:**
-
-```bash
+```text
 PermitRootLogin no
 PubkeyAuthentication yes
 PasswordAuthentication no
@@ -90,104 +46,74 @@ AllowTcpForwarding no
 ClientAliveInterval 300
 ClientAliveCountMax 3
 ```
+
 ![ssh-config](../screenshots/security/ssh-config.png)
 
-### Validate and Apply Changes
+### 2.2 Validate, Reload & Verify Session
 
-**Validate the configuration:**
+Validate syntax, reload `ssh`, and verify a new SSH login in a separate terminal before closing your existing session:
 
-    sudo sshd -t
-
-**Reload SSH:*
-
-    sudo systemctl reload ssh
+```bash
+sudo sshd -t
+sudo systemctl reload ssh
+```
 
 ![validate-ssh](../screenshots/security/validate-ssh.png)
 
-Open a second terminal and confirm that a new SSH connection works before closing the existing session.
-
 ![second-terminal-login](../screenshots/security/second-terminal-login.png)
 
+## 3. UFW Firewall Configuration
 
-## UFW Firewall Configuration
+Inspect current UFW status, set safe default policies, and allow SSH from your approved administrator `/32` IP before enabling the firewall:
 
-### Purpose
+```bash
+sudo ufw status verbose
+```
 
-Uncomplicated Firewall (UFW) provides a straightforward interface for managing Linux host firewall rules.
-
-The objective is to allow only necessary network traffic.
-
-### Inspect Firewall Status
-
-    sudo ufw status verbose
 ![ufw-status](../screenshots/security/ufw-status.png)
-
-### Configure Default Policies
 
 ```bash
 sudo ufw default deny incoming
 sudo ufw default allow outgoing
 ```
+
 ![ufw-default](../screenshots/security/ufw-default.png)
 
-### Allow SSH Access
+```bash
+sudo ufw allow from <ADMIN_IP>/32 to any port 22 proto tcp
+```
 
-Before enabling UFW, allow SSH from the approved administrator IP address.
-
-    sudo ufw allow from <ADMIN_IP>/32 to any port 22 proto tcp
 ![ssh-admin](../screenshots/security/allow-ssh-admin.png)
 
-> **NB:** Replace "<ADMIN_IP>" with the actual trusted public IP address.
+> **Operational Note:** Replace `<ADMIN_IP>` with your trusted public IP and update the rule before disconnecting if your IP changes. Keep AWS Security Groups and UFW aligned so unnecessary ports are never exposed.
 
-    If the administrator's public IP changes, update the firewall rule before attempting a new SSH connection.
+Allow HTTP (`80/tcp`) when serving web traffic, then enable UFW and verify numbered rules:
 
-### Allow Web Traffic When Required
-
-For an HTTP web server:
-
-    sudo ufw allow 80/tcp
+```bash
+sudo ufw allow 80/tcp
+```
 
 ![web-traffic](../screenshots/security/web-traffic-allow.png)
 
+```bash
+sudo ufw enable
+sudo ufw status numbered
+```
 
-### Enable UFW
-
-    sudo ufw enable
-
-**Verify the rules:**
-
-    sudo ufw status numbered
 ![ufw-enable](../screenshots/security/ufw-enable.png)
 
-> **NB:** Security consideration ---> AWS Security Groups and UFW operate at different layers. Both must be configured consistently. Do not expose unnecessary ports.
+## 4. Fail2ban Intrusion Prevention
 
-## Fail2ban – Intrusion Prevention
-
-### Purpose
-
-Fail2ban monitors authentication logs and temporarily bans IP addresses that repeatedly fail authentication.
-
-It helps reduce SSH brute-force attempts and other automated login attacks.
-
-### 6.2 Install Fail2ban
+Install Fail2ban and configure `/etc/fail2ban/jail.local` so package upgrades do not overwrite custom jail settings:
 
 ```bash
 sudo apt update
 sudo apt install -y fail2ban
 ```
+
 ![fail2ban-install](../screenshots/security/fail2ban-install.png)
 
-### Configure Fail2ban
-
-Intrusion Prevention Setup
-
-A custom jail.local file was created `/etc/fail2ban/jail.local` to override default configuration file so package updates do not overwrite custom rules.
-
-    sudo nano /etc/fail2ban/jail.local
-
-**Add:**
-
-```bash
+```text
 [DEFAULT]
 bantime = 1h
 findtime = 10m
@@ -199,250 +125,138 @@ enabled = true
 port = ssh
 logpath = %(sshd_log)s
 ```
+
 ![fail2ban-config](../screenshots/security/fail2ban-config.png)
 
-**Configuration explanation:**
+| Setting | Value | Purpose |
+| :--- | :--- | :--- |
+| `bantime` | `1h` | Ban duration for offending source IPs |
+| `findtime` | `10m` | Window used to count repeated failed attempts |
+| `maxretry` | `5` | Failed attempts allowed before triggering a ban |
+| `backend` | `systemd` | Reads `systemd` journal entries |
+| `enabled` | `true` | Activates the `sshd` jail |
 
-|Setting| Value| Explanation
-|-------|--------|---------
-|bantime| 1h| Ban duration
-|findtime| 10m| Period used to count failed attempts
-|maxretry| 5| Failed attempts allowed
-|backend| systemd| Uses supported systemd journal logging
-|enabled| true| Enables SSH protection
+Enable, start, and verify the Fail2ban service and `sshd` jail:
 
-### Enable and Start Fail2ban
-
-    sudo systemctl enable --now fail2ban
-![enable-fail2ban](../screenshots/security/enable-fail2ban.png)
-
-**Verify service status:**
-
-    sudo systemctl status fail2ban --no-pager
-![status-fail2ban](../screenshots/security/status-fail2ban.png)
-
-### Verify SSH Protection
-
-**Check active jails:**
-
-    sudo fail2ban-client status
-![active-jail](../screenshots/security/active-jail.png)
-
-**Check the SSH jail:**
-
-    sudo fail2ban-client status sshd
-![jail-list](../screenshots/security/jail-list.png)
-
-### Unban an IP Address
-
-When a legitimate administrator is accidentally banned, inspect the situation and unban the address if appropriate:
-
-    sudo fail2ban-client set sshd unbanip <IP_ADDRESS>
-
-### Review Fail2ban Logs
-
-    sudo journalctl -u fail2ban --no-pager
-
-### Security Considerations
-
-- Fail2ban does not replace SSH hardening.
-- Fail2ban does not replace AWS Security Groups or UFW.
-- Keep an alternative administrative access method available.
-- Avoid testing bans from your only administrative connection.
-- Configure trusted IP exclusions carefully.
-- Verify that the SSH jail is actually monitoring the intended authentication logs.
-
-## User and Permission Management
-
-### Purpose
-
-Linux user and permission management ensures that users can access only the resources necessary for their responsibilities.
-
-### Inspect Existing Users
 ```bash
-whoami
-id
-getent group sudo
+sudo systemctl enable --now fail2ban
+sudo systemctl status fail2ban --no-pager
 ```
 
-**Review local account entries:**
+![enable-fail2ban](../screenshots/security/enable-fail2ban.png)
 
-    getent passwd
+![status-fail2ban](../screenshots/security/status-fail2ban.png)
 
-### Create an Administrative User
+```bash
+sudo fail2ban-client status
+sudo fail2ban-client status sshd
+```
 
-    sudo useradd -m -s /bin/bash sysadmin
+![active-jail](../screenshots/security/active-jail.png)
+
+![jail-list](../screenshots/security/jail-list.png)
+
+To unban an IP or inspect daemon logs:
+
+```bash
+sudo fail2ban-client set sshd unbanip <IP_ADDRESS>
+sudo journalctl -u fail2ban --no-pager
+```
+
+> **Fail2ban Caveat:** Fail2ban complements—rather than replaces—key-based SSH hardening, AWS Security Groups, and UFW. Avoid testing bans from your sole administrative session and verify trusted IP rules carefully.
+
+## 5. Users, Permissions, OS Updates & Audit Logs
+
+### 5.1 Administrative User & SSH File Modes
+
+Audit current accounts and group memberships (`whoami`, `id`, `getent group sudo`, `getent passwd`), provision a dedicated `sysadmin` account with `sudo` access, and enforce strict permissions on `~/.ssh` and `authorized_keys`:
+
+```bash
+sudo useradd -m -s /bin/bash sysadmin
+```
+
 ![useradd](../screenshots/security/useadd.png)
 
-**User requires administrative privileges:**
-
-    sudo usermod -aG sudo sysadmin
-
-Verify group membership:
-
-    id sysadmin
+```bash
+sudo usermod -aG sudo sysadmin
+id sysadmin
+```
 
 ![verify](../screenshots/security/verify-group.png)
 
-### Apply Appropriate Permissions
-
-```
+```bash
 chmod 700 ~/.ssh
 chmod 600 ~/.ssh/authorized_keys
-```
-Verify ownership and permissions:
-```
 ls -ld ~/.ssh
 ls -l ~/.ssh/authorized_keys
 ```
+
 ![verify-ownership](../screenshots/security/verify-ownership.png)
 
-### Security Considerations
+### 5.2 OS Patching & Journal Log Review
 
-- Avoid sharing administrator accounts.
-- Grant sudo access only when required.
-- Use appropriate ownership and file permissions.
-- Remove unnecessary accounts.
-- Review user access periodically.
+Refresh package metadata, review upgradable packages, apply updates, and inspect system, SSH, and Fail2ban logs:
 
-## Operating System Security Updates
-
-### Purpose
-
-Keeping the operating system updated helps address known vulnerabilities, improve stability, and maintain security.
-
-### Update Package Information
-
-    sudo apt update
-
-### Apply Available Updates
-
-    sudo apt upgrade
-
-Review package changes before confirming the operation.
-
-### Review Available Security Updates
-
-    apt list --upgradable
+```bash
+sudo apt update
+apt list --upgradable
+sudo apt upgrade
+```
 
 ![list-upgrades](../screenshots/security/list-upgarde.png)
 
+```bash
+sudo journalctl -p warning -n 50 --no-pager
+```
 
-## Log Monitoring and Auditing
-
-System logs provide information about authentication attempts, service failures, administrative activities, and operational problems.
-
-### Review System Logs
-
-    sudo journalctl -p warning -n 50 --no-pager
 ![warning](../screenshots/security/journal-warning.png)
 
-### Review SSH Logs
+```bash
+sudo journalctl -u ssh -n 50 --no-pager
+```
 
-    sudo journalctl -u ssh -n 50 --no-pager
 ![ssh-log](../screenshots/security/journal-ssh.png)
 
-### Review Fail2ban Logs
+```bash
+sudo journalctl -u fail2ban -n 50 --no-pager
+```
 
-    sudo journalctl -u fail2ban -n 50 --no-pager
 ![journal-fail2ban](../screenshots/security/journal-fail2ban.png)
 
-##  AWS-Level Security Controls
+## 6. AWS Controls, Backups, Incident Response & Verification
 
-The Linux server will also use AWS security controls.
+### 6.1 AWS Layer & Backup Hygiene
 
-### Security Groups
+* **Security Groups & Encryption:** Restrict inbound SSH to approved administrator IPs, expose HTTP/HTTPS only when needed, keep monitoring ports off the public internet, remove stale rules, and enable encryption on the EC2 EBS volume (`../screenshots/security/ebs-encryption.png`).
 
-- Allow SSH only from approved administrator IP addresses.
-- Open HTTP and HTTPS only when needed.
-- Do not expose monitoring interfaces publicly.
-- Remove unused inbound rules.
-
-### Encryption
-
-Enable encryption for the server's EBS volume to protect stored data.
 ![ebs-encryption](../screenshots/security/ebs-encryption.png)
 
-### IAM and Administrative Access
+* **IAM & Backups:** Apply least-privilege IAM roles/policies (avoiding shared access keys or static secrets in scripts), use AWS Systems Manager Session Manager where configured, protect backup destinations and permissions, encrypt backups where supported, and test restores regularly.
 
-- Follow least-privilege IAM practices.
-- Avoid sharing AWS access keys.
-- Prefer IAM roles for AWS service access where appropriate.
-- Use AWS Systems Manager Session Manager where configured.
+### 6.2 Incident Response & Verification Ledger
 
+If suspicious activity occurs, contain affected accounts/IPs, review system and authentication logs, investigate root cause and blast radius, restore hardened configurations, verify service health, and record actions in [Incident Response](./incident-response.md).
 
-## Backup and Recovery Security
+| Security Control | Verification Method | Status |
+| :--- | :--- | :--- |
+| SSH key authentication | Test SSH login | Successful |
+| Root SSH login disabled | Inspect effective SSH settings (`sshd -T`) | Successful |
+| Password authentication disabled | Inspect effective SSH settings (`sshd -T`) | Successful |
+| SSH access restricted | Review AWS Security Group and UFW | Successful |
+| UFW enabled | `sudo ufw status verbose` | Successful |
+| Fail2ban installed | `fail2ban-client --version` | Successful |
+| SSH jail active | `fail2ban-client status sshd` | Successful |
+| User privileges reviewed | `id` and `getent group sudo` | Successful |
+| System updated | Review package updates | Successful |
+| Logs reviewed | Inspect journal and authentication logs | Successful |
+| EBS encryption enabled | Inspect EC2 volume settings | Successful |
 
-Backup procedures should protect the availability and integrity of important data.
+| Date | Security Control | Action Taken | Verification Result |
+| :--- | :--- | :--- | :--- |
+| Pending | SSH hardening | Disabled root login & password auth | Successful |
+| Pending | UFW firewall | Enabled firewall & restricted ports | Successful |
+| Pending | Fail2ban | Configured SSH jail & activated monitoring | Successful |
+| Pending | User management | Audited `sudo` privileges & user account | Successful |
+| Pending | System updates | Applied latest security patches | Successful |
 
-Security practices include:
-
-- Restricting backup file permissions.
-- Avoiding plaintext credentials in backup scripts.
-- Protecting backup destinations.
-- Encrypting backups where supported.
-- Verifying backup integrity.
-- Testing recovery procedures.
-- Applying appropriate retention policies.
-
-## Security Verification Checklist
-
-The following checklist will be completed after implementation.
-
-|Security Control| Verification Method| Status
-|------------------|-----------------|----------
-SSH key authentication| Test SSH login| successful
-Root SSH login disabled| Inspect effective SSH settings| successful
-Password authentication disabled| Inspect effective SSH settings| successful
-SSH access restricted| Review AWS Security Group and UFW| successful
-UFW enabled| "sudo ufw status verbose"| successful
-Fail2ban installed| "fail2ban-client --version"| successful
-SSH jail active| "fail2ban-client status sshd"| successful
-User privileges reviewed| "id" and "getent group sudo"| successful
-System updated| Review package updates| successful
-Logs reviewed| Inspect journal and authentication logs| successful
-EBS encryption enabled| Inspect EC2 volume settings| successful
-
-
-##  Security Incident Response
-
-If suspicious activity is detected:
-
-1. Identify the affected service or account.
-2. Review authentication and system logs.
-3. Identify suspicious IP addresses and processes.
-4. Restrict access where necessary.
-5. Investigate the source and impact.
-6. Restore secure configurations.
-7. Verify that services are operating correctly.
-8. Document the incident and corrective actions.
-
-Refer to "docs/incident-response.md" for the incident response procedure.
-
-## Security Limitations
-
-This project is a practical learning and portfolio environment.
-
-The implemented controls demonstrate foundational Linux and AWS security practices but do not automatically establish production-grade compliance or eliminate all security risks.
-
-Additional controls may be necessary depending on the application's sensitivity, threat model, regulatory requirements, and operational environment.
-
-## Implementation Record
-
-Record each security change as it is implemented.
-
-Date| Security Control| Action Taken| Verification Result
-Pending| SSH hardening| Disabled oot login & password auth| successful
-Pending| UFW firewall| Enabled firewall & restricted ports| successful
-Pending| Fail2ban| Configured SSH jail & activate monitoring| successful
-Pending| User management| Audited sudo priviledges & user account| successful
-Pending| System updates| Applied latest security patches| successful
-
-
-##  Conclusion
-
-Security hardening is an essential part of Linux server administration.
-
-By combining SSH security, firewall configuration, Fail2ban, user management, system updates, service hardening, logging, and AWS security controls, this project demonstrates a layered approach to protecting Linux infrastructure.
-
-All security controls must be implemented, tested, and documented using actual results from the deployed server.
+> **Scope Note:** These controls establish strong foundational Linux and AWS hardening for a portfolio/lab deployment and should be expanded with workload-specific threat modeling, compliance controls, and live deployment evidence.

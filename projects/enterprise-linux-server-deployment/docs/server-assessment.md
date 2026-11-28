@@ -1,339 +1,142 @@
 # Enterprise Linux Server Deployment – Server Assessment
 
-## Introduction
+Baseline technical assessment and post-implementation comparison record for the AWS EC2 Ubuntu server in **Enterprise Linux Server Deployment**, capturing system specifications, compute/storage/network health, service and access posture, and `.png` evidence before applying hardening, automation, monitoring, and observability controls.
 
-This document records the technical assessment of the Ubuntu Linux server used in the Enterprise Linux Server Deployment project.
+For security controls, service operations, and observability details, see [Security Hardening](./security-hardening.md), [Monitoring README](./monitoring/README.md), and [Troubleshooting Guide](./troubleshooting.md).
 
-The assessment establishes the server's baseline configuration before applying security hardening, automation, monitoring, and other administrative configurations.
+## 1. Host Metadata & Baseline Scope
 
-It will also be used to document the server's condition after implementation.
+| Attribute | Recorded Value |
+| :--- | :--- |
+| **Server hostname** | `ip-10-0-1-121` |
+| **Cloud provider** | AWS |
+| **Instance ID** | `i-0641701fd5c30a11c` |
+| **Instance type** | `t2.medium` |
+| **AWS region** | `us-east-2` |
+| **Operating system** | Ubuntu 26.04.1 LTS |
+| **Kernel version** | `Linux 7.0.0-1014-aws` |
+| **Private IP address** | `10.0.1.121` |
+| **Public IP address** | `18.219.51.94` |
+| **Assessment date** | `10-Nov-2026` |
+| **Administrator** | `ubuntu` |
 
+## 2. System, Compute, Memory & Storage Baseline
 
-## Assessment Objectives
+### 2.1 OS, Kernel, Hostname & CPU
 
-The assessment aims to:
+Inspect distribution metadata, running kernel, hostname state, and CPU topology/count:
 
-- Identify the operating system and kernel version.
-- Verify CPU and memory resources.
-- Inspect disk partitions and available storage.
-- Review network interfaces and connectivity.
-- Check running services.
-- Inspect user accounts and administrative privileges.
-- Review SSH and firewall configurations.
-- Identify potential security and operational concerns.
-- Establish a baseline for future comparison.
-
-## Server Information
-
-|Attribute| Recorded Value
-|----------|----------------
-|Server hostname| ip-10-0-1-121
-|Cloud provider| AWS
-|Instance ID| i-0641701fd5c30a11c
-|Instance type| t2.medium
-|AWS region| us-east-2
-|Operating system| Ubuntu 26.04.1 LTS
-|Kernel version| Linux 7.0.0-1014-aws
-|Private IP address| 10.0.1.121
-|Public IP address| 18.219.51.94
-|Assessment date|10-Nov-2026
-|Administrator| ubuntu
-
-## System Information Assessment
-
-### Operating System
-
-**Command:**
 ```bash
 cat /etc/os-release
+uname -r
+hostnamectl
+lscpu
+nproc
 ```
-**Purpose:**
-
-    Identify the Linux distribution, release, and operating system details.
 
 ![os-release](../screenshots/assessment/os-release.png)
-
-### Kernel Version
-
-**Command:**
-
-    uname -r
-
-**Purpose:**
-
-    Identify the running Linux kernel version.
-
-![kernel-v](../screenshots/assessment/kernel-version.png)
-
-### Hostname
-
-**Command:**
-
-    hostnamectl
-
-**Purpose:**
-
-    Inspect the server hostname and operating system information.
-
-![hostname](../screenshots/assessment/hostnamectl.png)
-
-### CPU Assessment
-
-**Command:**
-
-    lscpu
-
-**Purpose:**
-
-    Inspect CPU architecture, processor count, and CPU characteristics.
+![kernel-version](../screenshots/assessment/kernel-version.png)
+![hostnamectl](../screenshots/assessment/hostnamectl.png)
 ![lscpu](../screenshots/assessment/lscpu.png)
-
-**Additional command:**
-
-    nproc
-
-**Purpose:**
-
-    Identify the number of available processing units.
-
 ![nproc](../screenshots/assessment/nproc.png)
 
-### Memory Assessment
+### 2.2 Memory, Swap & Storage Layout
 
-**Command:**
-
-    free -h
-
-**Purpose:**
-
-    Inspect total memory, used memory, available memory, and swap.
-![memory](../screenshots/assessment/memory.png)
-
-**Additional command:**
-
-    swapon --show
-
-**Purpose:**
-
-    Check whether swap space is configured.
-
-![swapon](../screenshots/assessment/swapon.png)
-
-### Disk and Storage Assessment
-
-**Commands:**
+Check RAM/swap allocation alongside mounted filesystems, block devices, and partition layout:
 
 ```bash
+free -h
+swapon --show
 df -h
-```
-![disk-space](../screenshots/assessment/disk-size.png)
-
-```bash
 lsblk
-```
-![block-device](../screenshots/assessment/block-device.png)
-```bash
 sudo fdisk -l
 ```
-![disk-partitioning](../screenshots/assessment/disk-partition.png)
 
-**Purpose:**
+![memroy](../screenshots/assessment/memory.png)
+![swapon](../screenshots/assessment/swapon.png)
+![disk-size](../screenshots/assessment/disk-size.png)
+![block-device](../screenshots/assessment/block-device.png)
+![disk-partition](../screenshots/assessment/disk-partition.png)
 
-- Identify mounted filesystems.
-- Inspect available disk space.
-- Identify attached block devices.
-- Review disk partitions.
+## 3. Network, Users, SSH, Firewall, Services & Logs
 
+### 3.1 Network & User Access
 
-## Network Assessment
+Verify network interfaces, routes, assigned addresses, outbound reachability (`ping -c 4 8.8.8.8`), and local user/sudo privileges (`whoami`, `id`, `getent group sudo`, `getent passwd` — avoiding unnecessary publication of sensitive account details):
 
-**Commands:**
 ```bash
 ip addr
 ip route
 hostname -I
-```
-**Purpose:**
-
-- Identify network interfaces.
-- Inspect assigned IP addresses.
-- Review routing configuration.
-- Confirm network interface status.
-
-Additional connectivity test:
-
 ping -c 4 8.8.8.8
-
-Purpose:
-
-Test basic outbound network connectivity where ICMP traffic is permitted.
-
-![network](../screenshots/assessment/network.png)
-
-### User and Permission Assessment
-
-**Commands:**
-```bash
 whoami
 id
 getent group sudo
+getent passwd
 ```
-**Purpose:**
 
-- Identify the current administrative user.
-- Inspect user and group memberships.
-- Identify accounts with sudo privileges.
+![network](../screenshots/assessment/network.png)
+![user-management](../screenshots/assessment/user-management.png)
 
-Additional command:
+### 3.2 SSH, Firewall, Services, Load & Journal Logs
 
-    getent passwd
+Inspect SSH daemon status/config/effective settings, UFW rules, active and failed `systemd` units, system load/uptime, and warning/SSH journal entries:
 
-**Purpose:**
-
-    Review local account entries.
-
-> Sensitive account information should not be published unnecessarily.
-
-![user](../screenshots/assessment/user-management.png)
-
-### SSH Service Assessment
-
-**Command:**
-
-    sudo systemctl status ssh --no-pager
-
-**Purpose:**
-
-    Verify whether the SSH service is active.
-![ssh-status](../screenshots/assessment/ssh-status.png)
-
-**Inspect SSH configuration:**
-
-    sudo sshd -t
-
-Purpose:
-
-    Validate the SSH daemon configuration.
-![ssh-confgiguration](../screenshots/assessment/sshd-configuration.png)
-
-**Review effective SSH settings:**
-
-    sudo sshd -T
-
-**Purpose:**
-
-    Inspect the effective SSH daemon configuration.
-![ssh-setttings](../screenshots/assessment/ssh-setting.png)
-
-
-### Firewall Assessment
-
-**Command:**
-
-    sudo ufw status verbose
-
-**Purpose:**
-
-    Determine whether UFW is installed, enabled, and configured.
-
-    Review the firewall rules before making changes.
-
-![uncomplicated-firewall-status](../screenshots/assessment/firewall.png)
-
-### Running Services Assessment
-
-**Commands:**
-
-    systemctl --type=service --state=running
-
-**Purpose:**
-
-    Identify currently running system services.
-![running-services](../screenshots/assessment/service-running.png)
-
-**Check failed services:**
-
-    sudo systemctl --failed
-
-**Purpose:**
-
-    Identify services that have entered a failed state.
-![failed-services](../screenshots/assessment/failed-service.png)
-
-
-### System Load and Uptime
-
-**Commands:**
 ```bash
+sudo systemctl status ssh --no-pager
+sudo sshd -t
+sudo sshd -T
+sudo ufw status verbose
+systemctl --type=service --state=running
+sudo systemctl --failed
 uptime
 top -b -n 1 | head -20
+sudo journalctl -p warning -n 50 --no-pager
+sudo journalctl -u ssh -n 50 --no-pager
 ```
 
-**Purpose:**
+![ssh-status](../screenshots/assessment/ssh-status.png)
+![ssh-config](../screenshots/assessment/sshd-configuration.png)
+![ssh-setting](../screenshots/assessment/ssh-setting.png)
+![firewall](../screenshots/assessment/firewall.png)
+![service-running](../screenshots/assessment/service-running.png)
+![failed-service](../screenshots/assessment/failed-service.png)
+![uptime](../screenshots/assessment/uptime.png)
+![journalctl-ssh](../screenshots/assessment/journalctl-ssh.png)
 
-    Inspect server uptime, load averages, and current resource utilization.
+## 4. Baseline Findings & Post-Implementation Comparison
 
-![process](../screenshots/assessment/uptime.png)
+### 4.1 Initial Assessment Findings
 
-### Log Assessment
+| Area | Finding | Action Required |
+| :--- | :--- | :--- |
+| **Operating system** | Ubuntu 26.04.1 LTS | Verify OS release |
+| **Kernel** | `7.0.0-1017-aws` (metadata table notes `Linux 7.0.0-1014-aws`) | Record and reconcile kernel version |
+| **CPU** | `2` vCPUs | Review available resources |
+| **Memory** | `3.8 GiB` total (`3.2 GiB` available, `603 MiB` used) | Review memory utilization |
+| **Storage** | `28 GB` total (`2.6 GB` used, `26 GB` free) | Review disk usage |
+| **Networking** | `enX0` `UP` (`10.0.1.121/24`); outbound & DNS OK; listening on `:22` (SSH), `:80` (HTTP) | Verify connectivity |
+| **Users** | `ubuntu` and `sysadmin` (`sudo` enabled); `1` SSH key | Review privileges |
+| **SSH** | Port `22`; `PermitRootLogin prohibit-password`; `PasswordAuthentication no`; active | Review access configuration |
+| **Firewall** | UFW active (default deny incoming, allow outgoing); SSH (`22/tcp`) restricted; AWS SG aligned | Review firewall rules |
+| **Services** | `24` running units (core OS, `ssh`, `ssm-agent`); `0` failed; no unnecessary daemons | Identify unnecessary services |
+| **Logs** | `0` critical kernel/`systemd` errors; routine SSH probe noise in `auth.log` | Investigate warnings and errors |
 
-**Review recent system messages:**
+### 4.2 Post-Implementation Comparison Matrix
 
-    sudo journalctl -p warning -n 50 --no-pager
+Re-run baseline commands after completing hardening, automation, monitoring, and backup tasks to record actual post-change values:
 
-**Purpose:**
+| Area | Before Implementation | After Implementation |
+| :--- | :--- | :--- |
+| **Operating system** | Pending | Pending |
+| **Kernel** | Pending | Pending |
+| **CPU utilization** | Pending | Pending |
+| **Memory utilization** | Pending | Pending |
+| **Disk utilization** | Pending | Pending |
+| **SSH security** | Pending | Pending |
+| **Firewall** | Pending | Pending |
+| **Running services** | Pending | Pending |
+| **Monitoring** | Pending | Pending |
+| **Backup** | Pending | Pending |
 
-Identify recent warning and error messages.
-
-**Review SSH authentication logs where available:**
-
-    sudo journalctl -u ssh -n 50 --no-pager
-
-**Purpose:**
-
-    Inspect recent SSH service events.
-
-![ssh-service-event](../screenshots/assessment/journalctl-ssh.png)
-
-### Initial Findings
-
-This section will summarize the results of the initial server assessment.
-
-|Area| Finding| Action Required
-|-----|----------|--------------|
-|Operating system| Ubuntu 26.04.1 LTS| Verify OS release
-|Kernel| 7.0.0-1017-aws | Record kernel version
-|CPU| 2 | Review available resources
-|Memory| 3.8 GiB total [3.2 GiB available and 603Mi used]| Review memory utilization
-|Storage| 28GB total  [2.6 Gb used and 26Gb free] | Review disk usage
-|Networking| 'enX0' UP (10.0.1.121/24); outbound & DNS OK; listening on :22 (SSH), :80 (HTTP) | Verify connectivity
-|Users| 'ubuntu' and 'sysadmin' [sudo enabled]; 1 SSH key| Review privileges
-| SSH | Port 22; `PermitRootLogin prohibit-password`; `PasswordAuthentication no`; active | Review access configuration |
-| Firewall | UFW active (default deny incoming, allow outgoing); SSH (22/tcp) restricted; AWS SG aligned | Review firewall rules |
-| Services | 24 running units (core OS, `ssh`, `ssm-agent`); 0 failed; no unnecessary daemons | Identify unnecessary services |
-| Logs | 0 critical kernel/systemd errors; routine SSH probe noise in `auth.log` | Investigate warnings and errors |
-
-### Post-Implementation Assessment
-
-After completing the project, repeat the relevant assessment commands and compare the results.
-
-|Area| Before Implementation| After Implementation
-|-----|-------------------|--------------------
-|Operating system| Pending| Pending
-|Kernel| Pending| Pending
-|CPU utilization| Pending| Pending
-|Memory utilization| Pending| Pending
-|Disk utilization| Pending| Pending
-|SSH security| Pending| Pending
-|Firewall| Pending| Pending
-|Running services| Pending| Pending
-|Monitoring| Pending| Pending
-|Backup| Pending| Pending
-
-### Assessment Conclusion
-
-The server assessment provides a baseline for evaluating the effectiveness of the deployment and administration activities.
-
-The findings will guide subsequent security hardening, configuration management, automation, monitoring, and troubleshooting activities.
-
-All assessment results must reflect actual command outputs from the deployed server.
+> **Baseline & Reproducibility Note:** Keep all recorded metrics and comparisons grounded in actual command output from the deployed host, and reconcile minor baseline details (such as the kernel version listed in the metadata table vs. initial findings) during post-implementation sign-off.
