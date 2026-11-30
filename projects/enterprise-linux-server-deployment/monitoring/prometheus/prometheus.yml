@@ -21,5 +21,5 @@ scrape_configs:
   - job_name: "enterprise-linux-server"
     static_configs:
       - targets:
-          - "3.133.146.143:9100"
+          - "YOUR-EC2-PUBLIC-IP:9100"
 

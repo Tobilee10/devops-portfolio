@@ -1,7 +1,7 @@
 global:
   smtp_smarthost: "smtp.gmail.com:587"
-  smtp_from: "itzoluwatobilee10@gmail.com"
-  smtp_auth_username: "itzoluwatobilee10@gmail.com"
+  smtp_from: "YOUR-EMAIL-ADDRESS"
+  smtp_auth_username: "YOUR-EMAIL-ADDRESS"
   smtp_auth_password_file: "/etc/alertmanager/secrets/smtp_password"
   smtp_require_tls: true
 
@@ -33,5 +33,5 @@ route:
 receivers:
   - name: "email-alerts"
     email_configs:
-      - to: "itzoluwatobilee10@gmail.com"
+      - to: "YOUR-EMAIL-ADDRESS"
         send_resolved: true
