@@ -1,0 +1,36 @@
+# Networking
+vpc_cidr                = "10.0.0.0/16"
+public_subnet_cidr      = "10.0.1.0/24"
+private_db_subnetA_cidr = "10.0.2.0/28"
+private_db_subnetB_cidr = "10.0.3.0/28"
+availability_zones      = ["us-east-2a", "us-east-2b", "us-east-2c"]
+
+# Compute
+
+ami_id          = "REPLACE_ME"
+instance_type   = "REPLACE_ME"
+key_name        = "REPLACE_ME"
+public_key_path = "REPLACE_ME"
+
+
+## Database
+
+db_subnet_group_name  = "REPLACE_ME"
+engine_version        = "REPLACE_ME"
+instance_class        = "REPLACE_ME"
+allocated_storage     = REPLACE_ME
+max_allocated_storage = REPLACE_ME
+storage_type          = "REPLACE_ME"
+db_identifier         = "REPLACE_ME"
+
+db_name     = "bookstore"
+db_username = "REPLACE_ME"
+db_password = "REPLACE_ME"
+db_port     = 3306
+#db_host = 
+multi_az                = false
+backup_retention_period = 7
+backup_window           = "03:00-04:00"
+maintenance_window      = "Sun:04:00-Sun:05:00"
+deletion_protection     = false
+skip_final_snapshot     = true
