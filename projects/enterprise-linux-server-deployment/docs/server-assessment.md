@@ -128,15 +128,17 @@ Re-run baseline commands after completing hardening, automation, monitoring, and
 
 | Area | Before Implementation | After Implementation |
 | :--- | :--- | :--- |
-| **Operating system** | Pending | Pending |
-| **Kernel** | Pending | Pending |
+| **Operating system** | Ubuntu 26.04.1 LTS | Ubuntu 26.04.1 LTS |
+| **Kernel** | 7.0.0-1018-aws | 7.0.0-1018-aws |
 | **CPU utilization** | Pending | Pending |
 | **Memory utilization** | Pending | Pending |
 | **Disk utilization** | Pending | Pending |
 | **SSH security** | Pending | Pending |
 | **Firewall** | Pending | Pending |
 | **Running services** | Pending | Pending |
-| **Monitoring** | Pending | Pending |
+| **Monitoring** | successful | successful |
 | **Backup** | Pending | Pending |
 
 > **Baseline & Reproducibility Note:** Keep all recorded metrics and comparisons grounded in actual command output from the deployed host, and reconcile minor baseline details (such as the kernel version listed in the metadata table vs. initial findings) during post-implementation sign-off.
+
+

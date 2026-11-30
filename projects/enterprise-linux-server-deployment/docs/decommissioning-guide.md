@@ -62,7 +62,7 @@ Record the completed cleanup for your operational log:
 
 | Field | Entry |
 | :--- | :--- |
-| **Instance ID & Region** | `<INSTANCE_ID>` / `<AWS_REGION>` |
+| **Instance ID & Region** | `i-0641701fd5c30a11c` / `us-east-2` |
 | **Date & Final State** | `YYYY-MM-DD` — Terminated |
 | **Remaining Billable Resources** | None / list any retained items |
 | **Billing & Evidence Check** | Cost console checked; `screenshots/` & docs verified |

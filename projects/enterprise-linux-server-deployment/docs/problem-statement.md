@@ -9,8 +9,8 @@ For system design and hands-on setup guides, refer to [docs/architecture.md](doc
 To explore the automation scripts, Ansible playbooks, and operational runbooks built to solve these challenges, clone the repository:
 
 ```bash
-git clone <YOUR_REPOSITORY_URL>
-cd <REPOSITORY_DIRECTORY>
+git https://github.com/Tobilee10/devops-portfolio.git
+cd enterprise-linux-server-deployment
 ```
 
 ## 2. Operational Challenges
