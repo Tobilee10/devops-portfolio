@@ -23,38 +23,37 @@
 
 This project demonstrates the deployment of a two-tier **EpicBook** application on AWS using **Terraform** and **Ansible**.
 
-Terraform provisions the cloud infrastructure, while Ansible automates server configuration and application deployment. The infrastructure code is organized into separate networking, database, and compute modules, and the Ansible configuration uses modular roles to separate common server setup, EpicBook deployment, and Nginx reverse proxy configuration.
+Terraform provisions the cloud infrastructure, while Ansible automates Linux server configuration, reverse proxy setup, and application deployment. The Terraform code is organized into modular `networking`, `compute`, and `database` components, and the Ansible configuration uses roles to separate base server setup, Nginx configuration, and EpicBook deployment.
 
-The project demonstrates practical DevOps skills in Infrastructure as Code (IaC), configuration management, Linux system administration, cloud networking, application deployment, and secure secret management.
+---
+
+## Problem Statement
+Deploying a two-tier web application on cloud infrastructure manually often leads to configuration drift, inconsistent environments, weak network isolation, and accidental exposure of sensitive credentials. When infrastructure setup and application configuration are handled separately without clear automation or repeatable steps, deployments become error-prone and difficult to reproduce or tear down safely.
+
+This project addresses those challenges by provisioning a two-tier EpicBook architecture on AWS using modular Terraform (networking, compute, and database modules) and automating server setup, Nginx reverse proxying, PM2 process management, and application deployment with Ansible. It isolates the Amazon RDS MySQL database inside private subnets, restricts security group traffic to authorized paths, encrypts sensitive variables with Ansible Vault, and documents the full provisioning, verification, troubleshooting, and cleanup workflow for repeatable, portfolio-ready execution.
 
 ---
 
 ## Project Objectives
 
-- Provision AWS infrastructure using modular Terraform templates.
-- Organize infrastructure into modular components (`networking`, `database`, and `compute`).
-- Automate Linux server configuration and service hardening using Ansible.
-- Deploy and configure the EpicBook application using Ansible playbooks, roles, and handlers.
-- Configure Nginx as a reverse proxy and web server.
-- Protect sensitive configuration variables using **Ansible Vault**.
-- Document deployment, verification, troubleshooting, and maintenance procedures.
+* Provision AWS cloud infrastructure using modular Terraform configurations (`networking`, `compute`, and `database`).
+* Automate Linux server setup and service management using Ansible playbooks, roles, and handlers.
+* Configure Nginx as a reverse proxy in front of the EpicBook Node.js application managed by PM2.
+* Protect sensitive variables using **Ansible Vault** and strict `.gitignore` rules.
+* Provide clear documentation for architecture, step-by-step deployment, and troubleshooting.
 
 ---
 
 ## Architecture
 
-The application follows a standard **two-tier design**:
+The application follows a standard **two-tier cloud design**:
 
-1. **Web / Application Tier**: Hosts the EpicBook Node.js application process and Nginx reverse proxy to handle incoming public requests.
-2. **Database Tier**: Stores persistent application data (AWS RDS / MySQL) in private subnet boundaries, isolated from public access.
-
-Terraform manages the complete infrastructure lifecycle, while Ansible configures the target compute nodes and manages application deployments.
+1. **Web / Application Tier (Public Subnet):** An Ubuntu EC2 instance running Nginx as a reverse proxy and the EpicBook Node.js application managed by PM2.
+2. **Database Tier (Private Subnets):** An Amazon RDS for MySQL instance isolated from direct public internet access, accepting connections only from the application security group on port `3306`.
 
 ### Architecture Diagram
 
 ![EpicBook Two-Tier AWS Architecture](docs/images/architecture.png)
-
-
 
 ---
 
@@ -62,13 +61,14 @@ Terraform manages the complete infrastructure lifecycle, while Ansible configure
 
 | Technology | Purpose |
 | :--- | :--- |
-| **AWS** | Cloud infrastructure provider (VPC, EC2, RDS, Security Groups) |
+| **AWS** | Cloud infrastructure provider (VPC, EC2, RDS MySQL, Security Groups) |
 | **Terraform** | Infrastructure as Code (IaC) provisioning and lifecycle management |
-| **Ansible** | Configuration management, service configuration, and deployment automation |
+| **Ansible** | Configuration management, service setup, and application deployment |
 | **Linux (Ubuntu)** | Server operating system and administration |
 | **Nginx** | Web server and reverse proxy |
-| **Git & GitHub** | Version control and documentation hosting |
+| **Node.js & PM2** | Application runtime and process management |
 | **Ansible Vault** | Encrypted variable and secret protection |
+| **Git & GitHub** | Version control and documentation hosting |
 
 ---
 
@@ -80,34 +80,15 @@ terraform-ansible-epicbook/
 │   ├── ansible.cfg
 │   ├── group_vars/
 │   │   └── web/
-│   │       ├── web.yml
-│   │       └── vault.yml
-│   ├── inventory.ini
+│   │       ├── vault.yml
+│   │       └── web.yml.example
+│   ├── inventory/
+│   │   └── inventory.ini
 │   ├── roles/
 │   │   ├── common/
-│   │   │   ├── handlers/
-│   │   │   ├── tasks/
-│   │   │   └── README.md
 │   │   ├── epicbook/
-│   │   │   ├── tasks/
-│   │   │   └── README.md
 │   │   └── nginx/
-│   │       ├── handlers/
-│   │       ├── tasks/
-│   │       ├── templates/
-│   │       └── README.md
 │   └── site.yml
-├── terraform/
-│   └── aws/
-│       ├── modules/
-│       │   ├── networking/
-│       │   ├── database/
-│       │   └── compute/
-│       ├── main.tf
-│       ├── variables.tf
-│       ├── outputs.tf
-│       ├── providers.tf
-│       └── versions.tf
 ├── docs/
 │   ├── images/
 │   │   ├── epicbook-logo.svg
@@ -115,12 +96,22 @@ terraform-ansible-epicbook/
 │   ├── architecture.md
 │   ├── deployment-guide.md
 │   └── troubleshooting.md
+├── terraform/
+│   ├── modules/
+│   │   ├── compute/
+│   │   ├── database/
+│   │   └── networking/
+│   ├── main.tf
+│   ├── output.tf
+│   ├── provider.tf
+│   ├── terraform.tfvars.example
+│   └── variable.tf
 ├── .gitignore
 ├── LICENSE
 └── README.md
 ```
 
-
+---
 
 ## Deployment Workflow
 
@@ -128,138 +119,120 @@ terraform-ansible-epicbook/
 
 Before starting, ensure you have:
 
-- An AWS account with appropriate IAM permissions.
-- AWS CLI configured with credentials.
-- Terraform installed.
-- Ansible installed.
-- SSH access to the target Linux server.
-- Network connectivity between the Ansible control machine and the target server.
+* An AWS account with appropriate IAM permissions.
+* AWS CLI configured with valid credentials (`aws sts get-caller-identity`).
+* Terraform, Ansible, Python 3 (`venv`), and OpenSSH installed locally.
+* An SSH key pair ready for EC2 access.
 
 ### 1. Provision Infrastructure with Terraform
 
-Navigate to the Terraform root directory:
+```bash
+cd terraform/
+cp terraform.tfvars.example terraform.tfvars
+# Update terraform.tfvars with your AWS Region, allowed SSH IP, key pair, and DB settings
 
-    cd terraform/
+terraform init
+terraform fmt -check -recursive
+terraform validate
+terraform plan -var-file="terraform.tfvars"
+terraform apply -var-file="terraform.tfvars"
+```
 
-Initialize the working directory:
+Note the `EC2` public IP and `RDS` endpoint from `terraform output`.
 
-    terraform init
+> **AWS Free Tier & Cost Notice:** This project is designed to use AWS Free Tier–eligible resources where available (such as `t2.micro`/`t3.micro` instances and standard RDS micro classes). However, cloud resources can still incur charges if limits are exceeded or left running. Always review `terraform plan`, monitor your AWS billing dashboard, and run `terraform destroy` when finished testing.
 
-Format and validate the configuration:
+### 2. Configure Ansible Inventory and Variables
 
-    terraform fmt -check -recursive
-    terraform validate
+Return to the repository root, create your encrypted vault file, and configure your inventory and group variables:
 
-Review the proposed changes:
+```bash
+cd ..
+cp ansible/group_vars/web/web.yml.example ansible/group_vars/web/web.yml
+ansible-vault create ansible/group_vars/web/vault.yml
+```
 
-    terraform plan
+* Update `ansible/inventory/inventory.ini` with your EC2 public IP, SSH user (`ubuntu`), and private key path.
+* Update `ansible/group_vars/web/web.yml` with your `server_name`, EC2 public IP, and RDS endpoint hostname.
 
-Apply the changes to provision cloud infrastructure
+Verify inventory parsing and SSH connectivity:
 
-    terraform apply
+```bash
+ansible-inventory -i ansible/inventory/inventory.ini --list --ask-vault-pass
+ansible -i ansible/inventory/inventory.ini web -m ping --ask-vault-pass
+```
 
-### NB: AWS Free Tier Notice & Cost Warning:
+### 3. Validate and Run the Ansible Playbook
 
-- [x] This project is designed to be compatible with AWS Free Tier limits (utilizing eligible resources such as t2.micro/t3.micro instances and standard RDS micro classes) to make optimal use of free tier credits.
+Check playbook syntax and deploy the application:
 
-- [x] However, provisioning cloud infrastructure still carries potential costs if usage limits are exceeded or if resources are left running indefinitely. Always review terraform plan, monitor your AWS billing dashboard, and run terraform destroy when you are finished testing.
+```bash
+ansible-playbook -i ansible/inventory/inventory.ini ansible/site.yml --syntax-check
+ansible-playbook -i ansible/inventory/inventory.ini ansible/site.yml --ask-vault-pass
+```
 
-### 2. Verify the Ansible Inventory
+### 4. Verify the Deployment
 
-Return to the project root directory and test connection to provisioned hosts:
+After deployment, confirm that:
 
-Verify Inventory grouping
+* Ansible completes all tasks with zero failures.
+* Nginx is active (`sudo systemctl status nginx`) and proxying traffic.
+* The EpicBook Node.js process is online under PM2 (`pm2 list`).
+* The application loads in a browser and connects to Amazon RDS MySQL.
+* Security groups restrict database traffic strictly to the application tier.
 
-    ansible-inventory -i ansible/inventory/inventory.ini --list
+Detailed execution commands and verification steps are documented in [docs/deployment-guide.md](docs/deployment-guide.md).
 
-Test connectivity to the web group server
+---
 
-    ansible -i ansible/inventory/inventory.ini web -m ping
+## Security Practices
 
+* **Least-Privilege Access:** Use scoped IAM permissions and restrict inbound security group rules to required ports and trusted sources.
+* **Database Isolation:** Keep Amazon RDS MySQL inside private subnets with inbound access restricted to the EC2 application security group.
+* **Secret Encryption:** Store sensitive variables in an encrypted Ansible Vault file (`vault.yml`).
+* **Repository Hygiene:** Never commit vault passwords, SSH private keys, plaintext credentials, `.tfstate` files, `tfplan`, or personal `.tfvars` files.
+* **Git History Verification:** Remember that `.gitignore` does not untrack files already committed—always verify `git status` before pushing.
 
+---
 
-### 3. Validate the Ansible Playbook
+## Documentation
 
-Run a syntax check across playbooks and roles before deployment
+* **[Architecture](docs/architecture.md):** Two-tier infrastructure design, component breakdown, and request flow.
+* **[Deployment Guide](docs/deployment-guide.md):** Step-by-step workstation setup, Terraform provisioning, Ansible deployment, and cleanup.
+* **[Troubleshooting Guide](docs/troubleshooting.md):** Common error resolution for Terraform, AWS, SSH, Ansible, Nginx, PM2, and RDS connectivity.
 
-    ansible-playbook -i ansible/inventory/inventory.ini ansible/site.yml --syntax-check
+---
 
-### 4. Deploy the Application
+## Lessons and Skills Demonstrated
 
-Run the playbook and enter the Ansible Vault password when prompted:
+* **Infrastructure as Code:** Writing modular, reusable Terraform configurations (`networking`, `compute`, `database`).
+* **Configuration Management:** Structuring idempotent Ansible roles, handlers, templates, and Ansible Vault secrets.
+* **Cloud Networking:** Designing isolated public/private VPC subnets and least-privilege AWS security groups.
+* **Linux Administration:** Managing Nginx reverse proxying, PM2 process lifecycles, and service diagnostics.
+* **DevOps Workflows:** Decoupling infrastructure provisioning from application deployment.
 
-    ansible-playbook -i ansible/inventory/inventory.ini ansible/site.yml -ask-vault-pass
+---
 
-The playbook should execute the configuration and deployment tasks defined by your existing Ansible roles.
+## Future Improvements
 
-### 5. Verify the Deployment
+* Add Terraform validation and security scanning (`trivy` / `checkov`) and `ansible-lint` to a CI/CD pipeline (GitHub Actions).
+* Introduce automated Ansible role testing with Molecule.
+* Implement Amazon CloudWatch metrics, dashboards, and alarms.
+* Configure remote Terraform state storage using an S3 backend with state locking.
+* Add automated post-deployment HTTP health checks.
 
-After deployment, verify the following:
+---
 
-- Ansible completes the expected tasks successfully.
-- The application process is running.
-- Nginx is running and using the intended configuration.
-- The application responds through the intended endpoint.
-- The application can reach the database.
-- Network security rules restrict access to the required ports and sources.
+## Author
 
-Detailed execution logs and verification tests are documneted in "docs/deployment-guide.md".
-
-Security Practices
-
-Security is an important part of this project.
-
-- Use least-privilege IAM permissions.
-- Restrict inbound traffic through appropriately configured security groups.
-- Keep the database inaccessible from unauthorized sources.
-- Store sensitive Ansible variables in an encrypted Vault file.
-- Never commit vault passwords, SSH private keys, or plaintext credentials.
-- Exclude Terraform state, plan files, and sensitive variable files from Git.
-- Review Terraform plans before applying infrastructure changes.
-- Rotate credentials immediately if they are exposed.
-
-Important: ".gitignore" does not remove files already tracked by Git. Verify the repository history before publishing it publicly.
-
-### Documentation
-
-Additional project documentation is available here:
-
-- "Architecture" (docs/architecture.md) — infrastructure design and request flow.
-- "Deployment Guide" (docs/deployment-guide.md): Step-by-step execution, playbook runs, and verification steps.
-- "Troubleshooting" (docs/troubleshooting.md): Common error resolution for terraform, Ansible, Nginx, and RDS connectivit.
-
-### Lessons and Skills Demonstrated
-
-This project provides evidence of hands-on experience with:
-
-- Infrastructure as Code: Writeing modula, scalable Terraform configurations.
-- Configuration Management: Designing reusable Ansible roles, handlers, templates, and vault management
-- Cloud Architecture: Segmenting public/private networking on AWS using VPCs, subnets, and security groups.
-- Linux Administration: managing systemd services, wweb proxying, and operational monitoring.
-- DevOps Best Practices: Decoupling infrastructure provisioning from application deployment workflows
-
-### Future Improvements
-
-Potential enhancements include:
-
-- Add Terraform validation and security scanning (trivy) to a CI/CD pipeline (GitHub Actions/ Azure DevOps).
-- Introduce automated Ansible testing.
-- Implement CloudWatch monitoring, dashboards, and alarms.
-- Improve infrastructure state management and access controls.
-- Add automated deployment verification.
-- Record a short walkthrough demonstrating the infrastructure and deployment workflow.
-
-
-
-Author
-
-Oluwatobiloba Adeje
-
+**Oluwatobiloba Adeje**  
 DevOps Engineer & Linux System Administrator
 
-- GitHub: "tobilee10" (https://github.com/tobilee10)
-- LinkedIn: "Oluwatobiloba Adeje" (https://www.linkedin.com/in/oluwatobiloba-adeje-2572b42a6)
+* **GitHub:** [tobilee10](https://github.com/tobilee10)
+* **LinkedIn:** [Oluwatobiloba Adeje](https://www.linkedin.com/in/oluwatobiloba-adeje-2572b42a6)
 
-License
+---
 
-This project is licensed under the MIT License. See the "LICENSE" (LICENSE) file for details.
+## License
+
+This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.

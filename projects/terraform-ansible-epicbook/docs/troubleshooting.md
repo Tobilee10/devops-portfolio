@@ -1,471 +1,466 @@
 # EpicBook Troubleshooting Guide
 
-This guide provides solutions to common issues encountered when provisioning and deploying the EpicBook application using Terraform, Ansible, AWS EC2, Nginx, Node.js, PM2, and Amazon RDS MySQL.
+This guide provides practical solutions to common issues encountered when provisioning AWS infrastructure with Terraform and deploying the **EpicBook** application using Ansible, EC2, Nginx, Node.js, PM2, and Amazon RDS MySQL.
 
 ## Table of Contents
 
-1. [Terraform Issues](#1-terraform-issues)
-2. [AWS Authentication and Permissions](#2-aws-authentication-and-permissions)
-3. [EC2 and SSH Connectivity](#3-ec2-and-ssh-connectivity)
-4. [Ansible Issues](#4-ansible-issues)
-5. [Application Configuration](#5-application-configuration)
-6. [Nginx Issues](#6-nginx-issues)
-7. [Database Connectivity](#7-database-connectivity)
-8. [Security Group and Networking Issues](#8-security-group-and-networking-issues)
-9. [Useful Diagnostic Commands](#9-useful-diagnostic-commands)
-10. [Security and Recovery Guidelines](#10-security-and-recovery-guidelines)
+ 1. [Terraform Issues](#1-terraform-issues)
 
----
+ 2. [AWS Authentication and Permissions](#2-aws-authentication-and-permissions)
+
+ 3. [EC2 and SSH Connectivity](#3-ec2-and-ssh-connectivity)
+
+ 4. [Ansible Issues](#4-ansible-issues)
+
+ 5. [Application Configuration (Node.js & PM2)](#5-application-configuration-nodejs--pm2)
+
+ 6. [Nginx Issues](#6-nginx-issues)
+
+ 7. [Database Connectivity (RDS MySQL)](#7-database-connectivity-rds-mysql)
+
+ 8. [Security Group and Networking Issues](#8-security-group-and-networking-issues)
+
+ 9. [Quick Diagnostic Command Reference](#9-quick-diagnostic-command-reference)
+
+10. [Security and Recovery Guidelines](#10-security-and-recovery-guidelines)
 
 ## 1. Terraform Issues
 
-### 1.1 Terraform initialization fails
+### 1.1 Terraform Initialization Fails
 
 **Symptoms**
-- `terraform init` fails.
-- Provider download errors appear.
-- Terraform reports an issue with the backend or provider configuration.
+
+* `terraform init` fails with provider download or backend configuration errors.
 
 **Troubleshooting**
-```bash
+
+```
 terraform version
 terraform init
+
 ```
 
-> Check your internet connection, provider configuration, Terraform version requirements, and backend settings.
+* Check your internet connection, provider version constraints, and backend configuration.
 
-    Warning: Do not delete .terraform/ or modify the state backend blindly in an attempt to fix initialization.
+* **Warning:** Do not delete `.terraform/` or alter the state backend blindly before understanding the error.
 
-### 1.2 Terraform validation fails
+### 1.2 Terraform Validation Fails
 
 **Symptoms**
 
-- terraform validate reports invalid configuration.
-- Terraform identifies missing arguments, undeclared variables, or syntax errors.
+* `terraform validate` reports missing arguments, undeclared variables, or syntax errors.
 
 **Troubleshooting**
-Run the following from the Terraform root directory:
+Run formatting and validation from the `terraform/` directory:
 
-```bash
-
+```
 terraform fmt -recursive
 terraform validate
+
 ```
 
-> Review the error messages and inspect the affected .tf files. Check that:
+* Inspect the affected `.tf` files and verify that module paths, variable names, resource arguments, and outputs are declared consistently.
 
-- Resource arguments are valid.
-- Referenced variables and outputs are declared.
-- Module paths are correct.
-- Required variables have values or valid defaults.
-- Provider and module configurations are consistent.
-
-### 1.3 Required Terraform variables are missing
+### 1.3 Required Terraform Variables Are Missing
 
 **Symptoms**
 
-- Terraform reports that a required input variable has not been set.
+* Terraform prompts for or fails due to an unset input variable.
 
 **Troubleshooting**
+From the `terraform/` directory, copy the example file and populate your values:
 
-From the Terraform root directory, locate the example variable file:
-```Bash
-
+```
 find . -maxdepth 2 -name "*.tfvars.example"
-
-Copy the actual example file to a private .tfvars file:
-```
-
-```Bash
-
 cp terraform.tfvars.example terraform.tfvars
-```
-> Edit terraform.tfvars and provide the values required by the project's variable definitions. Then validate the proposed changes:
-```Bash
-
 terraform plan -var-file="terraform.tfvars"
-```
-    Security Note: Do not commit personal .tfvars files containing private or sensitive configuration.
 
-### 1.4 Terraform plan or apply fails
+```
+
+* **Security Note:** Never commit `terraform.tfvars` or any file containing sensitive values to Git.
+
+### 1.4 Terraform Plan or Apply Fails
 
 **Possible Causes**
 
-- Incorrect AWS Region.
-- Insufficient IAM permissions.
-- Resource limits or naming conflicts.
-- Invalid CIDR ranges.
-- Resources that already exist or cannot be created in the selected Availability Zones.
+* Wrong AWS Region or insufficient IAM permissions.
+
+* Resource limits, naming conflicts, or invalid CIDR ranges.
+
+* Availability Zone constraints for the selected instance or database class.
 
 **Troubleshooting**
-```Bash
 
+```
 aws sts get-caller-identity
 aws configure list
 terraform plan -var-file="terraform.tfvars"
+
 ```
 
-> Confirm the AWS account, Region, configuration, and permissions. Read the full error message before making    changes. Avoid repeatedly running terraform apply without understanding the failure.
+* Confirm your active AWS account, Region, and IAM permissions, and read the full error message before re-running `terraform apply`.
 
-### 1.5 Terraform state problems
+### 1.5 Terraform State Inconsistencies
 
 **Symptoms**
 
-- Terraform reports state inconsistencies.
-- A resource exists in AWS but does not appear in Terraform's state.
-- Terraform proposes unexpected resource replacement.
+* A resource exists in AWS but is missing from Terraform state, or Terraform proposes unexpected resource replacement.
 
 **Troubleshooting**
-```Bash
 
+```
 terraform state list
-terraform plan
+terraform plan -var-file="terraform.tfvars"
+
 ```
 
-> Review the proposed changes carefully. Back up the state securely before performing any state-management operation.
+* Back up your state securely before running any state commands (`terraform import`, `state mv`, or `state rm`).
 
-    Warning: Never delete or manually edit the state file as a first troubleshooting step. State operations such as import, state mv, or state rm should only be performed after understanding their effects.
+* **Warning:** Never delete or manually edit `terraform.tfstate` as a shortcut.
 
 ## 2. AWS Authentication and Permissions
-### 2.1 AWS credentials are not available
+
+### 2.1 AWS Credentials Are Missing or Expired
 
 **Symptoms**
 
-- Unable to locate credentials
-- ExpiredToken
-- InvalidClientTokenId
+* Errors such as `Unable to locate credentials`, `ExpiredToken`, or `InvalidClientTokenId`.
 
 **Troubleshooting**
-```Bash
 
+```
 aws sts get-caller-identity
 aws configure list
+
 ```
 
-> Confirm that the intended AWS profile is active and its credentials are valid. If you use a named profile, select it explicitly:
-```Bash
+* If you use a named AWS CLI profile, export it explicitly:
 
-export AWS_PROFILE=your-profile-name
-```
-> Use temporary credentials or role-based authentication where appropriate. Never paste AWS access keys into source files, screenshots, or public issue reports.
+  ```
+  export AWS_PROFILE=your-profile-name
+  
+  ```
 
-### 2.2 AWS reports an access-denied error
+* Prefer temporary credentials or IAM roles, and never paste AWS access keys into files, screenshots, or commits.
+
+### 2.2 AWS Access Denied Errors
 
 **Symptoms**
 
-- Terraform cannot create a resource.
-- AWS returns AccessDenied or UnauthorizedOperation.
+* Terraform fails with `AccessDenied` or `UnauthorizedOperation`.
 
 **Troubleshooting**
 
-Check which identity is active:
-```Bash
-
-aws sts get-caller-identity
 ```
-> Review the relevant IAM policies, permission boundaries, service control policies, and resource policies. Grant only the permissions required for the task.
+aws sts get-caller-identity
+
+```
+
+* Confirm the active IAM user or role and check its attached IAM policies, permission boundaries, or Service Control Policies (SCPs). Grant only the minimum permissions needed.
 
 ## 3. EC2 and SSH Connectivity
 
-### 3.1 Ansible cannot connect to EC2
+### 3.1 Ansible or SSH Cannot Connect to EC2
 
 **Symptoms**
 
-- UNREACHABLE
-- Connection timed out
-- Permission denied (publickey)
+* `UNREACHABLE`, `Connection timed out`, or `Permission denied (publickey)`.
 
 **Troubleshooting**
 
-Retrieve the public IP from Terraform:
-```Bash
+1. Check the EC2 public IP and inventory settings:
 
-terraform output
+   ```
+   terraform output
+   cat ansible/inventory/inventory.ini
+   
+   ```
+
+2. Test SSH directly from your workstation:
+
+   ```
+   ssh -i /path/to/private-key ubuntu@<EC2_PUBLIC_IP>
+   
+   ```
+
+3. Verify the following:
+
+   * The EC2 instance is in the `running` state and has a public IP.
+
+   * Your private key matches the key pair assigned to the EC2 instance and has `chmod 600` permissions.
+
+   * The SSH username (`ubuntu`) matches your AMI.
+
+   * The EC2 security group allows inbound SSH (`TCP 22`) from your current public IP address.
+
+### 3.2 SSH Host-Key Verification Fails
+
+**Symptoms**
+
+* `REMOTE HOST IDENTIFICATION HAS CHANGED!` appears after rebuilding the EC2 instance.
+
+**Troubleshooting**
+
+* Confirm the instance was intentionally recreated and verify its fingerprint before updating your local `~/.ssh/known_hosts` file. Do not disable SSH host-key checking globally.
+
+### 3.3 EC2 Instance Has No Public IP
+
+**Symptoms**
+
+* `terraform output` does not show a public IP, or direct SSH connections fail.
+
+**Troubleshooting**
+
+* Check the Terraform subnet and EC2 module configuration (`associate_public_ip_address`) to confirm whether the instance is placed in a public subnet or designed for access via a bastion host or AWS Systems Manager Session Manager.
+
+## 4. Ansible Issues
+
+### 4.1 `ansible: command not found`
+
+**Troubleshooting**
+Activate the project's Python virtual environment from the repository root:
+
 ```
-
-**Inspect the inventory:**
-
-```Bash
-
-cat ansible/inventory/inventory.ini
-```
-
-> Confirm that the inventory contains the correct EC2 public IP, SSH username, and private-key path. Test SSH directly from the workstation:
-
-```Bash
-
-ssh -i /path/to/private-key.pem USERNAME@EC2_PUBLIC_IP
-```
-Check that:
-
-    The EC2 instance is running and has a public IP if direct public SSH is intended.
-
-    The private key matches the key pair associated with the instance.
-
-    The key file has restrictive permissions (chmod 600).
-
-    The AMI's SSH username is correct (ubuntu).
-
-    The security group permits SSH from your trusted public IP.
-
-3.2 SSH host-key verification fails
-
-Symptoms
-
-    REMOTE HOST IDENTIFICATION HAS CHANGED!
-
-This may occur if an instance was rebuilt and its SSH host key changed. It can also indicate a possible security issue.
-
-Troubleshooting
-Verify the instance identity and new host-key fingerprint through a trusted channel before updating your workstation's known_hosts entry. Do not disable SSH host-key checking globally to bypass the warning.
-3.3 The EC2 instance has no public IP
-
-Symptoms
-
-    SSH connections to the expected public IP fail.
-
-    Terraform output does not contain a public IP.
-
-Troubleshooting
-Inspect the Terraform outputs and EC2 network configuration. Confirm whether the instance is intended to have a public IP or to be accessed through a bastion host or AWS Systems Manager Session Manager.
-4. Ansible Issues
-4.1 Ansible command is not found
-
-Symptoms
-
-    ansible: command not found
-
-Activate the project's Python virtual environment:
-Bash
-
 source .venv/bin/activate
 ansible --version
 
-4.2 Inventory cannot be parsed
+```
 
-Symptoms
+### 4.2 Inventory Cannot Be Parsed
 
-    Ansible reports that no inventory was parsed.
+**Symptoms**
 
-    The target group or host cannot be found.
+* Ansible reports no inventory parsed or cannot find the `web` host group.
 
-Troubleshooting
-Bash
+**Troubleshooting**
 
+```
 ansible-inventory -i ansible/inventory/inventory.ini --list
 
-Check the inventory path, INI syntax, host group name, and variable formatting.
-4.3 Ansible ping fails
+```
 
-Symptoms
+* Check the file path, INI syntax, group header (`[web]`), and host variable formatting.
 
-    The host is UNREACHABLE.
+### 4.3 Ansible Ping Fails
 
-    SSH authentication or connection errors appear.
+**Symptoms**
 
-Troubleshooting
-Bash
+* `ansible web -m ping` returns `UNREACHABLE` or authentication errors.
 
+**Troubleshooting**
+
+```
 ansible web -i ansible/inventory/inventory.ini -m ping -vv
 
-Check the SSH username, key path, EC2 public IP, security group, and network connectivity. (Note: The Ansible ping module verifies that Ansible can connect and execute a Python-based module on the target; it is not an ICMP network ping).
-4.4 Ansible Vault cannot decrypt variables
+```
 
-Symptoms
+* Verify the SSH user, private key path, EC2 public IP, Python availability on the target host, and security group rules. *(Note: Ansible's `ping` module tests SSH and Python execution, not ICMP ping.)*
 
-    Decryption failed
+### 4.4 Ansible Vault Decryption Fails
 
-    Attempting to decrypt but no vault secrets found
+**Symptoms**
 
-Troubleshooting
-Run the playbook with the interactive vault prompt:
-Bash
+* `Decryption failed` or `Attempting to decrypt but no vault secrets found`.
 
+**Troubleshooting**
+
+```
 ansible-playbook -i ansible/inventory/inventory.ini ansible/site.yml --ask-vault-pass
 
-Confirm that you are using the correct vault password and that the encrypted file is referenced properly. Do not place the vault password in the public repository.
-4.5 Ansible reports undefined variables
+```
 
-Symptoms
+* Ensure you enter the correct vault password and that `ansible/group_vars/web/vault.yml` is encrypted with `ansible-vault`. Never store the vault password in Git.
 
-    Ansible reports that a variable is undefined.
+### 4.5 Undefined Variables
 
-    A role fails because a required setting is missing.
+**Symptoms**
 
-Troubleshooting
-Review variable files:
+* A role or template fails with an undefined variable error.
 
-    ansible/group_vars/web/web.yml
+**Troubleshooting**
 
-    ansible/group_vars/web/vault.yml
+* Inspect `ansible/group_vars/web/web.yml` and `ansible/group_vars/web/vault.yml`.
 
-Confirm that required values are defined under the names expected by the playbook and roles. Check for unreplaced placeholders (server name, EC2 public IP, RDS database hostname).
+* Confirm all variable names match what the roles expect and no `REPLACE_ME` placeholders remain (such as `server_name`, EC2 public IP, or RDS endpoint).
 
-4.6 Ansible playbook fails on a task
+### 4.6 Playbook Fails Mid-Run
 
-Troubleshooting
-Run the playbook with additional verbosity:
-Bash
+**Troubleshooting**
 
-ansible-playbook -i ansible/inventory/inventory.ini ansible/site.yml -vv
+```
+ansible-playbook -i ansible/inventory/inventory.ini ansible/site.yml --ask-vault-pass -vv
 
-Identify the first failed task, inspect its error message, and check the affected role, variables, and permissions. Avoid blindly rerunning a playbook if a failed task partially changed the server.
-5. Application Configuration
-5.1 Node.js application does not start
+```
 
-Symptoms
+* Read the first failing task's output, fix the underlying variable, permission, or template issue, and re-run the idempotent playbook.
 
-    The application is unavailable.
+## 5. Application Configuration (Node.js & PM2)
 
-    PM2 shows the process as stopped or errored.
+### 5.1 Node.js Application Does Not Start
 
-Troubleshooting
+**Symptoms**
+
+* The application is unreachable, or PM2 shows the process as `stopped` or `errored`.
+
+**Troubleshooting**
 Connect to the EC2 instance and inspect PM2:
-Bash
 
+```
 pm2 list
-pm2 logs
+pm2 logs epicbook --lines 50
 
-Check that Node.js dependencies are installed, environment variables are set correctly, and the app listens on the correct port expected by Nginx.
-5.2 PM2 process is missing after reboot
+```
 
-Symptoms
+* Confirm Node.js dependencies are installed, environment variables (`.env`) are properly populated, and the app listens on the port configured in Nginx.
 
-    The application works initially but stops after an instance restart.
+### 5.2 PM2 Process Missing After Instance Reboot
 
-Troubleshooting
-Check process list and startup configuration:
-Bash
+**Symptoms**
 
+* EpicBook works after deployment but stops running if the EC2 instance restarts.
+
+**Troubleshooting**
+
+```
 pm2 list
 pm2 startup
-
-Follow the startup command generated for the deployment user, then save the process list:
-Bash
-
+# Run the startup command output by PM2, then save the process list:
 pm2 save
 
-5.3 Application returns HTTP 502 Bad Gateway
+```
 
-A 502 Bad Gateway response from Nginx means Nginx cannot communicate with its upstream Node.js application process.
+### 5.3 HTTP `502 Bad Gateway`
 
-Troubleshooting
-Bash
+**Symptoms**
 
+* Nginx responds with `502 Bad Gateway` when accessing the application.
+
+**Troubleshooting**
+
+```
 sudo nginx -t
 sudo systemctl status nginx
 pm2 list
 
-Verify the upstream address and port in the Nginx configuration and confirm that the Node.js application is active on that port.
-6. Nginx Issues
-6.1 Nginx fails to start
+```
 
-Troubleshooting
-Bash
+* `502 Bad Gateway` means Nginx cannot reach the upstream Node.js server. Verify the upstream port in the Nginx site config matches the port EpicBook is listening on and confirm the PM2 process is `online`.
 
+## 6. Nginx Issues
+
+### 6.1 Nginx Fails to Start or Reload
+
+**Troubleshooting**
+
+```
 sudo nginx -t
 sudo systemctl status nginx
 sudo journalctl -u nginx --no-pager -n 50
 
-Review syntax errors, missing configuration files, port conflicts, and file permissions. Correct the configuration before restarting Nginx.
-6.2 The website returns 403 or 404
+```
 
-Troubleshooting
+* Fix any configuration syntax errors, missing file paths, or port conflicts reported by `nginx -t` before restarting the service.
 
-    Check configured document root or reverse-proxy routes.
+### 6.2 Website Returns `403 Forbidden` or `404 Not Found`
 
-    Verify file and directory permissions.
+**Troubleshooting**
 
-    Inspect the Nginx error log:
-    Bash
+* Check the Nginx `server_name`, `root`, and `proxy_pass` directives.
 
-    sudo tail -n 50 /var/log/nginx/error.log
+* Verify file and directory permissions on the web root if serving static files.
 
-7. Database Connectivity
-7.1 EpicBook cannot connect to RDS MySQL
+* Check the Nginx error log:
 
-Symptoms
+  ```
+  sudo tail -n 50 /var/log/nginx/error.log
+  
+  ```
 
-    Database connection timeout.
+## 7. Database Connectivity (RDS MySQL)
 
-    Authentication errors.
+### 7.1 EpicBook Cannot Connect to RDS MySQL
 
-Troubleshooting
-Retrieve the database endpoint from Terraform:
-Bash
+**Symptoms**
 
-terraform output
+* Database connection timeouts or authentication errors in PM2 logs.
 
-Check that:
+**Troubleshooting**
 
-    RDS instance status is available.
+1. Verify the RDS endpoint from Terraform:
 
-    The database hostname and port (3306) are correct.
+   ```
+   terraform output
+   
+   ```
 
-    The application possesses valid database credentials.
+2. Check that:
 
-    The RDS security group permits MySQL inbound traffic strictly from the authorized application security group.
+   * The RDS instance status is `Available` in AWS.
 
-    The database remains private within VPC boundaries.
+   * The application uses the exact RDS endpoint hostname and port `3306`.
 
-7.2 Database authentication fails
+   * Database name, username, and password match what was provisioned in RDS.
 
-Check database username, password, name, and application environment variables. If stored in Ansible Vault, verify decryption without printing secrets to logs.
-7.3 Database connection times out
+   * The RDS security group allows inbound `TCP 3306` from the EC2 application security group.
 
-A timeout usually points to a networking, routing, security-group, or endpoint issue. Check the EC2-to-RDS network path, VPC routing tables, and security group rules.
-8. Security Group and Networking Issues
-8.1 The application is not accessible from the internet
+### 7.2 Database Authentication Fails
 
-Troubleshooting
+**Troubleshooting**
 
-    Verify the EC2 instance's public IP address.
+* Verify the database username, password, and database name in your application configuration and `ansible/group_vars/web/vault.yml` without printing secrets to logs.
 
-    Check public subnet route tables pointing to the Internet Gateway (igw).
+### 7.3 Database Connection Times Out
 
-    Ensure security group inbound rules allow HTTP (80) and HTTPS (443).
+**Troubleshooting**
 
-    Verify Nginx is active and listening.
+* A timeout indicates a network or firewall block rather than a wrong password. Confirm EC2 and RDS are in the same VPC, check subnet route tables, and verify the RDS security group references the EC2 security group on port `3306`.
 
-8.2 The application cannot reach RDS
+## 8. Security Group and Networking Issues
 
-Troubleshooting
+### 8.1 Application Is Not Accessible from the Internet
 
-    Verify EC2 and RDS are in the correct VPC with valid routing paths.
+**Troubleshooting**
 
-    Confirm the RDS security group allows inbound traffic from the EC2 application security group.
+* Confirm the EC2 instance has a public IP and resides in a public subnet with a route (`0.0.0.0/0`) to an Internet Gateway (`igw`).
 
-    Security Warning: Do not open MySQL (3306) to 0.0.0.0/0 as a troubleshooting shortcut.
+* Confirm the EC2 security group permits inbound HTTP (`TCP 80`) and/or HTTPS (`TCP 443`).
 
-9. Useful Diagnostic Commands
-Purpose	Command
-Verify AWS identity	aws sts get-caller-identity
-Inspect Terraform outputs	terraform output
-Review planned changes	terraform plan
-Validate Terraform	terraform validate
-Parse Ansible inventory	ansible-inventory -i ansible/inventory/inventory.ini --list
-Test Ansible connectivity	ansible web -i ansible/inventory/inventory.ini -m ping
-Check Nginx syntax	sudo nginx -t
-Check Nginx status	sudo systemctl status nginx
-Inspect PM2 processes	pm2 list
-Inspect Nginx errors	sudo tail -n 50 /var/log/nginx/error.log
-Inspect Nginx logs	sudo journalctl -u nginx --no-pager -n 50
-10. Security and Recovery Guidelines
+* Confirm Nginx is active and listening on port `80`.
 
-Before making changes during troubleshooting:
+### 8.2 Application Cannot Reach RDS
 
-    Read the complete error message and identify the first failing operation.
+**Troubleshooting**
 
-    Confirm active AWS credentials and Region.
+* Verify the RDS security group permits inbound `TCP 3306` from the **EC2 security group ID**.
 
-    Review relevant Terraform plans before applying infrastructure updates.
+* **Security Warning:** Never open MySQL (`3306`) to `0.0.0.0/0` as a troubleshooting workaround.
 
-    Back up state and application data before recovery operations.
+## 9. Quick Diagnostic Command Reference
 
-    Keep private keys, AWS credentials, database passwords, and vault passwords out of version control.
+| Purpose | Command | 
+| ----- | ----- | 
+| **Verify AWS identity** | `aws sts get-caller-identity` | 
+| **Inspect Terraform outputs** | `terraform output` | 
+| **Validate Terraform config** | `terraform validate` | 
+| **Preview Terraform changes** | `terraform plan -var-file="terraform.tfvars"` | 
+| **Parse Ansible inventory** | `ansible-inventory -i ansible/inventory/inventory.ini --list` | 
+| **Test Ansible SSH connection** | `ansible web -i ansible/inventory/inventory.ini -m ping` | 
+| **Test Nginx configuration** | `sudo nginx -t` | 
+| **Check Nginx service status** | `sudo systemctl status nginx` | 
+| **Check PM2 app status** | `pm2 list` | 
+| **View Nginx error logs** | `sudo tail -n 50 /var/log/nginx/error.log` | 
+| **View Nginx systemd logs** | `sudo journalctl -u nginx --no-pager -n 50` | 
 
-    Avoid disabling security controls or opening ports to all IP addresses (0.0.0.0/0) as a quick fix.
+## 10. Security and Recovery Guidelines
 
-    Record the root cause and verified solution for future reference.
+* **Read errors carefully:** Identify the first failing step before making changes.
 
-    Review potential AWS charges and terminate unused resources when finished.
+* **Verify context first:** Confirm the active AWS account, Region, and Terraform workspace before running `apply` or `destroy`.
+
+* **Protect state and data:** Back up Terraform state and database snapshots before recovery actions.
+
+* **Keep secrets out of Git:** Never commit private keys, AWS credentials, plaintext passwords, `.tfstate` files, or `.vault_pass`.
+
+* **Maintain least privilege:** Never disable security controls or open ports to `0.0.0.0/0` as a quick fix.
+
+* **Control cloud costs:** Run `terraform destroy` when testing is complete to avoid ongoing AWS charges.

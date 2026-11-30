@@ -1,54 +1,49 @@
-# EpicBook Deployment Guide
+# EpicBook Two-Tier Deployment Guide
 
-This guide explains how to prepare your local Linux workstation, provision AWS infrastructure with Terraform, and configure and deploy the EpicBook application using Ansible.
+This guide shows how to prepare a local Linux workstation, provision AWS infrastructure with Terraform, and deploy the **EpicBook** application using Ansible.
 
----
+## Overview and Architecture
 
-## 1. Architecture and Deployment Workflow
+The deployment runs in four main stages:
 
-The deployment workflow follows these core steps:
+1. Prepare the local Linux workstation and verify AWS and SSH access.
+2. Provision the cloud network, compute, and database resources with Terraform.
+3. Configure the server, reverse proxy, and application with Ansible.
+4. Verify the running application, database connection, and security rules.
 
-1. Prepare the local Linux workstation.
-2. Configure AWS CLI access.
-3. Provision AWS infrastructure using Terraform.
-4. Configure the EC2 instance using Ansible.
-5. Verify the application and database connectivity.
+* **Compute & Web Tier:** An EC2 instance running Nginx as a reverse proxy in front of the EpicBook Node.js application managed by PM2.
+* **Database Tier:** An Amazon RDS MySQL instance placed in private subnets so it is not directly exposed to the public internet.
 
-**Deployment Architecture**: The EC2 compute instance runs Nginx and the Node.js application managed by PM2. Amazon RDS MySQL runs securely within private subnets.
-
-> **Security Note**: Never commit AWS access keys, SSH private keys, unencrypted passwords, Terraform state files, or secret `.tfvars` files to Git.
+> **Security Note:** Never commit AWS access keys, SSH private keys, unencrypted passwords, Terraform state files (`.tfstate`), `tfplan`, or secret `.tfvars` files to Git.
 
 ---
 
-## 2. Prerequisites
+## Prerequisites
 
-Before starting, ensure you have:
+Before you start, make sure you have:
 
-- A Linux workstation with internet access.
-- An AWS account with appropriate permissions (optimized for AWS Free Tier limits).
-- AWS CLI installed.
-- Terraform installed.
-- Python 3 and pip available.
-- Git installed.
-- An SSH private key for connecting to the EC2 instance.
-- The EpicBook project repository cloned locally.
+* A Linux workstation with internet access.
+* An AWS account with permissions to create VPC, EC2, Security Group, and RDS resources (staying within AWS Free Tier limits when possible).
+* AWS CLI, Terraform, Git, OpenSSH, and Python 3 (`python3`, `python3-pip`, `python3-venv`) installed.
+* An SSH key pair ready for EC2 access.
+* This repository cloned locally.
 
 ---
 
-## 3. Prepare the Ansible Development Workstation
+## 1. Prepare the Workstation
 
-The Ansible development workstation is the local Linux machine used to manage the remote EC2 instance. Ansible commands are executed from this workstation; Ansible does not need to be installed on the target EC2 instance.
+Run all Ansible and Terraform commands from your local Linux workstation. Ansible does not need to be installed on the target EC2 instance.
 
-### 3.1 Update the Workstation
+### Update Packages and Install Tools
 
-On an Ubuntu or Debian-based Linux workstation, run:
+On Ubuntu or Debian, install the required base packages:
 
 ```bash
 sudo apt update
 sudo apt install -y git python3 python3-pip python3-venv openssh-client
 ```
 
-**Verify the Installed tool**:
+Verify the installed tools:
 
 ```bash
 git --version
@@ -57,459 +52,258 @@ python3 -m pip --version
 ssh -V
 ```
 
-### 3.2 Create a Python Virtual Environment
+### Create a Python Virtual Environment
 
-From the project directory, create an isolated Python environment for Ansible:
+From the repository root, create and activate an isolated virtual environment for Ansible:
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
 ```
 
-> **NB**: Your terminal should indicate that the virtual environment is active.
-
-**Upgrade pip and install Ansible and linting tools**:
+Upgrade `pip` and install Ansible:
 
 ```bash
 python -m pip install --upgrade pip
-python -m pip install ansible 
+python -m pip install ansible
 ```
 
-**Verify the installation**:
+Check that Ansible is available:
 
 ```bash
 ansible --version
 ansible-playbook --version
 ```
 
-**To leave the virtual environment later, run:**
+* To exit the virtual environment later, run `deactivate`.
+* Whenever you open a new terminal to work on this project, activate it again with `source .venv/bin/activate`.
+* Keep `.venv/` out of Git (it should be ignored in `.gitignore`).
 
-```bash
-deactivate
-```
+### Configure AWS CLI
 
-> **NB**: Whenever you return to the project and need Ansible, activate it again:
-
-```bash
-source .venv/bin/activate
-```
-
-> **NB**: Keep .venv/ out of version control. The virtual environment is local to your workstation.
-
-### 3.3 Configure AWS CLI
-
-Check whether AWS CLI is installed:
+Check that AWS CLI is installed and verify your active identity:
 
 ```bash
 aws --version
-```
-
-> If it is missing, install it using the official AWS CLI installation instructions.
-
-**Configure an AWS CLI profile if one is not already configured**:
-```bash
-aws configure
-```
-    Enter your AWS access key, secret access key, preferred AWS Region, and output format when prompted. Prefer temporary credentials or an AWS IAM role where available.
-
-**Verify Identity:**
-
-```bash
 aws sts get-caller-identity
 ```
 
-> Confirm that the returned account and identity are the ones you intend to use.
-> Security Reminder: Do not paste credentials into this guide, your README, or a Git commit.
+If AWS CLI is not configured yet, run:
 
-### 3.5 Verify SSH key pair
+```bash
+aws configure
+```
+
+Enter your credentials, preferred AWS Region, and output format when prompted. Confirm with `aws sts get-caller-identity` that you are targeting the right AWS account.
+
+### Verify Your SSH Key Pair
+
+Check for an existing `ed25519` key pair:
 
 ```bash
 ls -l ~/.ssh/id_ed25519 ~/.ssh/id_ed25519.pub
-
-If missing, create one:
 ```
+
+If you do not have one yet, generate it:
 
 ```bash
-ssh-keygen -t ed25519 -C "epicbook-capstone"
+ssh-keygen -t ed25519 -C "epicbook-deployment"
 ```
 
-## 4. Provision AWS Infrastructure with Terraform
+---
 
-### 4.1 Review and Configure Terraform Variables
+## 2. Provision Infrastructure with Terraform
 
-Before provisioning AWS resources, review the Terraform configuration and customize it for your environment.
+### Configure Terraform Variables
 
-#### Step 1: Navigate to the Terraform directory
+1. Move into the Terraform directory from the repository root:
 
-From the repository root, run:
+   ```bash
+   cd terraform/
+   ```
 
-```bash
-cd terraform/
-```
+2. List the Terraform and example variable files to review the configuration:
 
-#### Step 2: Review the Terraform files
+   ```bash
+   find . -type f \( -name "*.tf" -o -name "*.tfvars.example" \)
+   ```
 
-Inspect the Terraform files and identify the resources, variable definitions, and default values.
+3. Copy the example variables file and edit it with your values:
 
-    find . -type f \( -name "*.tf" -o -name "*.tfvars.example" \)
+   ```bash
+   cp terraform.tfvars.example terraform.tfvars
+   nano terraform.tfvars
+   ```
 
-> Review the relevant ".tf" files and update any environment-specific configuration that needs to be changed. 
+   Set your target region, allowed SSH IP/CIDR, key pair name, and database settings. Do not hardcode secrets inside `.tf` files.
 
-**NB** Avoid hardcoding credentials, passwords, or other sensitive information in Terraform configuration files.
+4. Confirm `terraform.tfvars` is ignored by Git:
 
-#### Step 3: Create your own ".tfvars" file
+   ```bash
+   git check-ignore -v terraform.tfvars
+   ```
 
-Locate the provided ".tfvars.example" file and use it as a guide for creating your own variable file.
+### Validate, Plan, and Apply
 
-```bash
-cp terraform.tfvars.example terraform.tfvars
-```
-
-
-#### Step 4: Edit your ".tfvars" file
-
-Open the newly created file in your preferred text editor.
-
-```bash
-nano terraform.tfvars
-```
-
-> Update the variable values to match your environment. Depending on the variables defined by this project.
-
-
-### Step 5: Confirm your private variable file is ignored by Git
-
-From the Terraform directory, run:
-```bash
-git check-ignore -v terraform.tfvars
-```
-> Git should report the file path if it is correctly ignored. 
-
-#### Step 6: Validate the Terraform configuration
-
-After editing the configuration and variable file, initialize and validate Terraform:
+Initialize Terraform, format the code, and validate the configuration:
 
 ```bash
 terraform init
 terraform fmt -recursive
 terraform validate
 ```
-> Review the proposed infrastructure changes:
+
+Generate and review the execution plan before creating resources:
 
 ```bash
 terraform plan -var-file="terraform.tfvars"
 ```
 
-> Carefully review the plan, AWS account, Region, resource changes, and estimated costs before applying anything.
+Once you confirm the AWS account, Region, resources, and potential costs, apply the plan:
 
-**NB:**
-    Do not run "terraform apply" until you have confirmed the configuration is correct and you are ready for any associated AWS charges.
-
-### 4.2 Provision the Infrastructure
-
-Once the configuration and plan have been reviewed, provision the infrastructure:
 ```bash
 terraform apply -var-file="terraform.tfvars"
 ```
 
-**NB:** Review Terraform's proposed actions and confirm the operation when prompted.
-
-> After deployment, retrieve the outputs needed for Ansible:
+After `terraform apply` finishes, view the output values (such as the EC2 public IP and RDS endpoint):
 
 ```bash
 terraform output
 ```
-> Protect any sensitive output values and never publish credentials or other secrets.
 
-### 4.3 SSH Mnually into the Server
+### Optional: Test Manual SSH Access
+
+Before running Ansible, you can confirm basic SSH connectivity to your EC2 instance:
 
 ```bash
-ssh -i /path/to/private-key.pem USERNAME@EC2_PUBLIC_IP
+ssh -i /path/to/private-key ubuntu@<EC2_PUBLIC_IP>
 ```
 
-**NB:** 
-    Replace the path with the path to your private key and replace the EC2_PUBLIC_IP with the Public IP of your server
+---
 
+## 3. Configure Ansible and Application Variables
 
-## 5. Configure Ansible and Application Variables
-
-### 5.1 Verify Ansible Project Configuration
-
-From the repository root, inspect the Ansible directory.
+Return to the repository root and inspect the Ansible files:
 
 ```bash
+cd /path/to/repo-root
 find ansible -maxdepth 4 -type f -print
-```
-
-**Inspect ansible configuration:**
-```bash
 cat ansible/ansible.cfg
-```
-**Check that the project is visible to Git**
-
-```bash
 git status --short
 ```
 
-### 5.2 Configure Ansible Vault
+### Encrypt Secrets with Ansible Vault
 
-#### Step 1. Create te Vault Password
+Create and encrypt the Vault file for sensitive values such as the database password:
 
 ```bash
 ansible-vault create ansible/group_vars/web/vault.yml
 ```
 
-> You'll be prompted to set a vault password — remember it, you'll need it every time you run the playbook.
+Add your secret variable in the editor (for example, `vault_db_password: "your-strong-password"`), then save and exit (`:wq` in Vim).
 
-**Inside the editor that opens, add:**
-
-    vault_db_password: <your password>
-
-**To save and exit:**
-- Press Esc (this exits insert/typing mode, if you're in it)
-- Type: :wq
-- Press Enter
-
-Check whether the vault file is encrypted without displaying its content
+Confirm the first line shows the Ansible Vault header without exposing its contents:
 
 ```bash
 head -n 1 ansible/group_vars/web/vault.yml
 ```
 
-#### step 2. Configure the group vars file
+### Configure Inventory and Group Variables
 
-```bash
-cp ansible/web/web.yml.example ansible/web/web.yml
-```
+1. Copy the example group variables file:
 
-> Replace all the placeholders with REPLACE_ME
+   ```bash
+   cp ansible/group_vars/web/web.yml.example ansible/group_vars/web/web.yml
+   ```
 
+2. Edit `ansible/inventory/inventory.ini` with your EC2 public IP, SSH user, and private key path:
 
-### 5.3 Configure the Ansible Inventory
+   ```ini
+   [web]
+   epicbook-server ansible_host=REPLACE_WITH_EC2_PUBLIC_IP ansible_user=ubuntu ansible_ssh_private_key_file=/path/to/private-key
+   ```
 
-    Before running Ansible, configure "ansible/inventory/inventory.ini" with the private key pair created earlier and the public IP address of the EC2 instance provisioned by Terraform.
+3. Edit `ansible/group_vars/web/web.yml` and replace placeholders with your deployment values:
 
-#### Step 1: Retrieve the EC2 public IP address
+   * Set `server_name` and any application public IP placeholder to the EC2 public IP address from `terraform output`.
+   * Set the database host value to the **RDS endpoint hostname** from `terraform output` (not the EC2 public IP).
+   * Keep passwords and secrets in `vault.yml`, not in plaintext in `web.yml`.
 
-From the Terraform root directory, run:
+### Check Inventory and Git Status
 
-```bash
-terraform output
-```
-Locate the output containing the EC2 instance's public IP address. If the output is not displayed, inspect the Terraform output definitions to identify the correct output name.
+Activate `.venv` if needed and verify Ansible can read your inventory and reach the host:
 
-
-
-#### Step 2: Edit the Ansible inventory
-
-Navigate to the repository root and open the inventory file:
-
-nano ansible/inventory/inventory.ini
-
-Update the inventory with the EC2 public IP address and the path to the private SSH key corresponding to the key pair configured when the EC2 instance was created.
-
-```bash
-
-[web]
-epicbook-server ansible_host=REPLACE_WITH_EC2_PUBLIC_IP 
-ansible_user=ubuntu 
-ansible_ssh_private_key_file=/path/to/private-key.pem
-```
-**NB:** Replace the following values:
-
-- "REPLACE_WITH_EC2_PUBLIC_IP": the actual EC2 public IP address returned by Terraform.
-- "/path/to/private-key.pem": the actual path to your existing private SSH key on the local workstation.
-- "ubuntu": the SSH username for your selected AMI, if different.
-
-> Important: The private key file must remain on your workstation and must never be committed to Git. Use the private key that matches the public key pair associated with the EC2 instance. Do not put the private key's contents or path to a public key in the inventory.
-
-> Ensure that the instance's security group permits SSH access from your trusted public IP address.
-
-### 5.4 Configure EpicBook Variables in "web.yml"
-
-Next, configure the application variables used by the Ansible playbook.
-
-Open the variables file:
-```bash
-nano ansible/group_vars/web/web.yml
-```
-
-#### Step 1: Update the server name
-
-Find the server-name variable and replace its placeholder with the appropriate value for your deployment.
-
-```bash
-server_name: "replace-me"
-```
-    Change it to the EC2 public IP address
-
-#### Step 2: Update the application server IP placeholder
-
-Find the relevant "REPLACE_ME" placeholder used for the application server's public IP address and replace it with the public IP address returned by Terraform.
-
-    Use the exact variable name and format already defined in your "web.yml" file. Do not add a second variable if the required one already exists.
-
-#### Step 3: Update the database hostname
-
-Find the database hostname placeholder and replace it with the RDS endpoint hostname returned by Terraform.
-
-From the Terraform root directory, inspect the outputs:
-
-    terraform output
-
-Locate the output containing the RDS endpoint.
-
-
-Use the RDS endpoint hostname, not the EC2 public IP address, for the database hostname. 
-
-    The database hostname should point to the RDS instance created by Terraform. Ensure that the RDS security group permits database traffic only from the authorized application tier.
-
-> Security reminder: Keep database passwords and other sensitive values in your encrypted Ansible Vault file, such as "ansible/group_vars/web/vault.yml", if that is how this project is configured. Do not put plaintext secrets in "web.yml" or commit them to Git.
-
-### 5.5 Verify the Configuration
-
-From the repository root, activate the Python virtual environment:
 ```bash
 source .venv/bin/activate
-```
-
-> Check that Ansible can read the inventory:
-
-ansible-inventory -i ansible/inventory/inventory.ini --list
-
-**Test the SSH connection:**
-```bash
-ansible web -i ansible/inventory/inventory.ini -m ping
-```
-> If the connection succeeds, Ansible should return a successful ping response for the EC2 host.
-
-**NB:** 
-    Before deploying the application, review the modified files and make sure no credentials or private keys have been added:
-```bash
+ansible-inventory -i ansible/inventory/inventory.ini --list --ask-vault-pass
+ansible web -i ansible/inventory/inventory.ini -m ping --ask-vault-pass
 git status --short
 ```
 
-    Once the inventory, application variables, and vault configuration are correct, continue to the Ansible playbook deployment step.
+---
 
+## 4. Deploy and Verify EpicBook
 
+Run the master playbook to configure the server, Nginx, PM2, and the EpicBook application:
 
-## 6. Configure and Deploy EpicBook with Ansible
-
-Return to the repository root and activate the Python environment:
-
-```bash
-source .venv/bin/activate
-```
-
-**Check the inventory:**
-```bash
-ansible-inventory -i ansible/inventory/inventory.ini --list --ask-vault-pass
-```
-
-**Test connectivity:**
-
-```bash
-ansible web -i ansible/inventory/inventory.ini -m ping --ask-vault-pass
-```
-
-**Run the deployment playbook:**
 ```bash
 ansible-playbook -i ansible/inventory/inventory.ini ansible/site.yml --ask-vault-pass
 ```
 
+### Verify Services and Application Health
 
-****Review the output and resolve any failed tasks before continuing.****
+Check Nginx, PM2, and the local HTTP response using Ansible ad-hoc commands:
 
-1. Verify the Deployment
 ```bash
-ansible web -i inventorry/inventory.ini -m command -a "systemctl is-active nginx" --become --ask-vault-pass
-
-ansible web -i inventory.ini -m command -a "pm2 status" --become --ask-vault-pass
-
-ansible web -i inventory.ini -m command -a "curl -I http://localhost:8080" --become --ask-vault-pass
-
-ansible web -i inventory.ini -m command -a "pm2 logs epicbook --lines 20 --nostream" --become --ask-vault-pass
-```
-### OR
-
-**Connect to the EC2 instance:**
-```bash
-ssh -i /path/to/private-key.pem USERNAME@EC2_PUBLIC_IP
+ansible web -i ansible/inventory/inventory.ini -m command -a "systemctl is-active nginx" --become --ask-vault-pass
+ansible web -i ansible/inventory/inventory.ini -m command -a "pm2 status" --become --ask-vault-pass
+ansible web -i ansible/inventory/inventory.ini -m command -a "curl -I http://localhost:8080" --become --ask-vault-pass
+ansible web -i ansible/inventory/inventory.ini -m command -a "pm2 logs epicbook --lines 20 --nostream" --become --ask-vault-pass
 ```
 
-**Check Nginx:**
+Or SSH into the EC2 instance and check directly:
+
 ```bash
+ssh -i /path/to/private-key ubuntu@<EC2_PUBLIC_IP>
 sudo systemctl status nginx
-```
-
-**Check whether the application process is managed by PM2:**
-```bash
 pm2 list
-```
-
-**Check the application locally on the EC2 instance, adjusting the port to match your configuration:**
-```bash
 curl -I http://localhost:8080
 ```
-**If the application is expected to be accessible over the internet, open its public endpoint in a browser:**
 
-    Open your browser and access the app: EC2_PUBLIC_IP:8080  
+Then open the application in your browser (via `http://<EC2_PUBLIC_IP>` or `http://<EC2_PUBLIC_IP>:8080`, depending on your Nginx and security group setup) and confirm the app loads and interacts with the database.
 
-**NB:**
-    Confirm that the security groups allow only the required inbound traffic. The RDS database should remain private and should accept database connections only from the authorized application tier.
+---
 
-## 7. Troubleshooting
+## 5. Troubleshooting
 
-**Ansible cannot connect over SSH**
+| Issue | What to Check |
+| :--- | :--- |
+| **SSH / Ansible connection fails** | Confirm the EC2 instance is running, `ansible_host`, `ansible_user`, and private key path are accurate, and the EC2 security group allows SSH (`22`) from your current IP. |
+| **Ansible Vault fails to decrypt** | Confirm you are entering the right vault password and that `vault.yml` is encrypted with Ansible Vault. |
+| **Terraform plan or apply fails** | Run `terraform validate`, check AWS credentials (`aws sts get-caller-identity`), verify the selected Region, and inspect the error message. |
+| **App is unreachable or returns errors** | Check `systemctl status nginx`, `pm2 list`, `pm2 logs`, EC2 security group ports, and confirm the RDS endpoint, credentials, and private subnet / security group rules allow traffic from the EC2 instance. |
 
-- Confirm the EC2 instance is running.
-- Verify the inventory hostname or IP address.
-- Check the SSH username and private-key path.
-- Confirm that the security group permits SSH from your trusted IP address.
-- Verify the host-key fingerprint if the SSH host key has changed legitimately.
+---
 
-**Ansible cannot decrypt vault variables**
+## 6. Clean Up AWS Resources
 
-- Confirm that the correct vault password is being used.
-- Verify that the vault file is encrypted and referenced correctly.
-- Do not replace encrypted secrets with plaintext values in the public repository.
+When you finish testing, destroy the Terraform-managed infrastructure so you do not incur ongoing AWS charges:
 
-**Terraform validation or deployment fails**
+```bash
+cd terraform/
+terraform plan -destroy -var-file="terraform.tfvars"
+terraform destroy -var-file="terraform.tfvars"
+```
 
-- Run "terraform validate".
-- Review the full error output.
-- Verify the selected AWS Region and permissions.
-- Review "terraform plan" before attempting another apply.
+> **Warning:** `terraform destroy` deletes cloud resources and data defined in your Terraform configuration. Confirm your AWS account, Region, and any needed backups before running it.
 
-**The application is unavailable**
+---
 
-- Check the Nginx service.
-- Check the PM2 process list and application logs.
-- Verify the EC2 security group and application port.
-- Check the database endpoint, credentials, and connectivity from the application tier.
+## 7. Security and Portfolio Checklist
 
-## 8. Clean Up AWS Resources
-
-When you no longer need the environment, review the resources managed by Terraform and the consequences of destroying them.
-
-**From the Terraform root directory, run:**
-
-    terraform plan -destroy
-
-If you have confirmed that the resources can safely be removed, run:
-
-    terraform destroy
-
-> Warning: Destroying resources may permanently remove infrastructure and data. Back up anything you need and confirm the selected AWS account and Region before proceeding.
-
-## 9. Security and Cost Checklist
-
-Before sharing or deploying the project, confirm that:
-
-- [x] No AWS credentials or private SSH keys are committed.
-- [x] Sensitive Ansible variables are encrypted.
-- [x] Terraform state, plan files, and secret variable files are excluded from Git.
-- [x] The database is not publicly accessible.
-- [x] SSH access is restricted to trusted source IP addresses.
-- [x] The Terraform plan has been reviewed for cost and security.
-- [x] Resources are destroyed when the lab is no longer needed, where appropriate.
+* [ ] No AWS keys, SSH private keys, or plaintext passwords are in the repository or Git history.
+* [ ] Sensitive Ansible variables are encrypted with Ansible Vault.
+* [ ] `.gitignore` excludes `.venv/`, `*.tfstate*`, `tfplan`, `terraform.tfvars`, and `.vault_pass`.
+* [ ] RDS MySQL is private and only accepts connections from the application tier.
+* [ ] SSH access is restricted to trusted IP addresses.
+* [ ] Resources are destroyed when no longer needed.
