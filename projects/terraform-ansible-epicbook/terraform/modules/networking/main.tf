@@ -1,3 +1,4 @@
+## Networking Module
 
 resource "aws_vpc" "eb-vpc" {
   cidr_block       = var.vpc_cidr
@@ -124,6 +125,7 @@ resource "aws_security_group" "eb_db_sg" {
     description = "MySQL"
     from_port   = 3306
     to_port     = 3306
+    protocol    = "tcp"
     security_groups = [aws_security_group.eb_web_sg.id]
   }
 

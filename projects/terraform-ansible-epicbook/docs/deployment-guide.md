@@ -74,6 +74,7 @@ Check that Ansible is available:
 ansible --version
 ansible-playbook --version
 ```
+![ansible-version](../screenshots/ansible-version.png)
 
 * To exit the virtual environment later, run `deactivate`.
 * Whenever you open a new terminal to work on this project, activate it again with `source .venv/bin/activate`.
@@ -164,12 +165,14 @@ Once you confirm the AWS account, Region, resources, and potential costs, apply 
 ```bash
 terraform apply -var-file="terraform.tfvars"
 ```
+![apply](../screenshots/apply.png)
 
 After `terraform apply` finishes, view the output values (such as the EC2 public IP and RDS endpoint):
 
 ```bash
 terraform output
 ```
+![output](../screenshots/terraform-output.png)
 
 ### Optional: Test Manual SSH Access
 
@@ -178,7 +181,7 @@ Before running Ansible, you can confirm basic SSH connectivity to your EC2 insta
 ```bash
 ssh -i /path/to/private-key ubuntu@<EC2_PUBLIC_IP>
 ```
-
+![ssh](../screenshots/ssh.png)
 ---
 
 ## 3. Configure Ansible and Application Variables
@@ -192,13 +195,19 @@ cat ansible/ansible.cfg
 git status --short
 ```
 
+![find](../screenshots/find.png)
+
 ### Encrypt Secrets with Ansible Vault
 
 Create and encrypt the Vault file for sensitive values such as the database password:
 
 ```bash
-ansible-vault create ansible/group_vars/web/vault.yml
+EDITOR=nano ansible-vault create ansible/group_vars/web/vault.yml 
+find ansible -maxdepth 4 -type f -print
 ```
+> Save the password in this format
+   
+   vault_db_password: YOUR-VAULT-PASSWORD
 
 Add your secret variable in the editor (for example, `vault_db_password: "your-strong-password"`), then save and exit (`:wq` in Vim).
 
@@ -219,8 +228,12 @@ head -n 1 ansible/group_vars/web/vault.yml
 2. Edit `ansible/inventory/inventory.ini` with your EC2 public IP, SSH user, and private key path:
 
    ```ini
-   [web]
-   epicbook-server ansible_host=REPLACE_WITH_EC2_PUBLIC_IP ansible_user=ubuntu ansible_ssh_private_key_file=/path/to/private-key
+[web]
+web-server ansible_host=YOUR-PUBLIC-EC2-IP
+
+[all:vars]
+ansible_user=ubuntu
+ansible_ssh_private_key_file=/home/rubi-cloud/.ssh/id_ed25519
    ```
 
 3. Edit `ansible/group_vars/web/web.yml` and replace placeholders with your deployment values:
@@ -236,10 +249,14 @@ Activate `.venv` if needed and verify Ansible can read your inventory and reach 
 ```bash
 source .venv/bin/activate
 ansible-inventory -i ansible/inventory/inventory.ini --list --ask-vault-pass
+```
+![inventory-list](../screenshots/inventory-list.png)
+
+```bash
 ansible web -i ansible/inventory/inventory.ini -m ping --ask-vault-pass
 git status --short
 ```
-
+![ping-server](../screenshots/ansible-ping.png)
 ---
 
 ## 4. Deploy and Verify EpicBook
@@ -249,6 +266,7 @@ Run the master playbook to configure the server, Nginx, PM2, and the EpicBook ap
 ```bash
 ansible-playbook -i ansible/inventory/inventory.ini ansible/site.yml --ask-vault-pass
 ```
+![playbook-deployed](../screenshots/playboo-deployed.png)
 
 ### Verify Services and Application Health
 
@@ -256,10 +274,21 @@ Check Nginx, PM2, and the local HTTP response using Ansible ad-hoc commands:
 
 ```bash
 ansible web -i ansible/inventory/inventory.ini -m command -a "systemctl is-active nginx" --become --ask-vault-pass
+```
+![systemctl-nginx-is-active](../screenshots/systemctl-nginx-is-active.png)
+```bash
 ansible web -i ansible/inventory/inventory.ini -m command -a "pm2 status" --become --ask-vault-pass
+```
+![pm2-status](../screenshots/[pm2-log.png)
+
+```bash
 ansible web -i ansible/inventory/inventory.ini -m command -a "curl -I http://localhost:8080" --become --ask-vault-pass
+```
+![curl-local-ansible](../screenshots/curl-local-ansible.png)
+```bash
 ansible web -i ansible/inventory/inventory.ini -m command -a "pm2 logs epicbook --lines 20 --nostream" --become --ask-vault-pass
 ```
+![pm2-log](../screenshots/[pm2-log.png)
 
 Or SSH into the EC2 instance and check directly:
 
@@ -271,6 +300,8 @@ curl -I http://localhost:8080
 ```
 
 Then open the application in your browser (via `http://<EC2_PUBLIC_IP>` or `http://<EC2_PUBLIC_IP>:8080`, depending on your Nginx and security group setup) and confirm the app loads and interacts with the database.
+
+![order-placed-and-heckout](../screenshots/order-placed-and-checkout.png)
 
 ---
 
@@ -294,6 +325,7 @@ cd terraform/
 terraform plan -destroy -var-file="terraform.tfvars"
 terraform destroy -var-file="terraform.tfvars"
 ```
+![terraform-destroy](../screenshots/terraform-destroy.png)
 
 > **Warning:** `terraform destroy` deletes cloud resources and data defined in your Terraform configuration. Confirm your AWS account, Region, and any needed backups before running it.
 
@@ -301,9 +333,9 @@ terraform destroy -var-file="terraform.tfvars"
 
 ## 7. Security and Portfolio Checklist
 
-* [ ] No AWS keys, SSH private keys, or plaintext passwords are in the repository or Git history.
-* [ ] Sensitive Ansible variables are encrypted with Ansible Vault.
-* [ ] `.gitignore` excludes `.venv/`, `*.tfstate*`, `tfplan`, `terraform.tfvars`, and `.vault_pass`.
-* [ ] RDS MySQL is private and only accepts connections from the application tier.
-* [ ] SSH access is restricted to trusted IP addresses.
-* [ ] Resources are destroyed when no longer needed.
+* [x] No AWS keys, SSH private keys, or plaintext passwords are in the repository or Git history.
+* [x] Sensitive Ansible variables are encrypted with Ansible Vault.
+* [x] `.gitignore` excludes `.venv/`, `*.tfstate*`, `tfplan`, `terraform.tfvars`, and `.vault_pass`.
+* [x] RDS MySQL is private and only accepts connections from the application tier.
+* [x] SSH access is restricted to trusted IP addresses.
+* [x] Resources are destroyed when no longer needed.

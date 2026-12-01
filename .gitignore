@@ -67,8 +67,8 @@ id_ed25519
 # Python
 __pycache__/
 *.py[cod]
-.venv/
-venv/
+**/.venv/
+**/venv/
 
 # Editor and operating system files
 .vscode/
