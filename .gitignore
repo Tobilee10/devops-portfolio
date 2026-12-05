@@ -1,27 +1,64 @@
-**/ansible-example/*
-**/docs/test-problem-statement.md
-**/docs/test-deployment-guide.md
-README-backup.md
+# Debug logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Dependencies
+node_modules
+dist
+dist-ssr
+*.local
+
+# Production build
+dist/
+dist-ssr/
+
 # Environment variables and secrets
 .env
 .env.*
 !.env.example
 
-# Grafana credentials
-**/monitoring/grafana/.env
 
-# Alertmanager SMTP secrets
-**/monitoring/alertmanager/secrets/
+projects/enterprise-linux-server-deployment/monitoring/alertmanager/secrets/
+projects/enterprise-linux-server-deployment/README-backup.md
+projects/enterprise-linux-server-deployment/ansible-example/
 
-# Backup configuration
-**/monitoring/prometheus/prometheus.yml.backup
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Local development files
+*.local
+
+# Test coverage
+coverage/
+
+# Vite cache
+.vite/
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+*.swp
+*.swo
 
 
 # Terraform
 **/.terraform/*
 *.tfstate
-*.tfstate.*
-*.tfplan
+*.tfstate.**.tfplan
 tfplan
 tfplan.json
 crash.log
@@ -47,11 +84,11 @@ ansible/*.retry
 *.retry
 
 # Ansible Vault secrets
-**/ansible/group_vars/web/web.yml
-**/ansible/group_vars/web/vault.yml
+ansible/group_vars/web/web.yml
+ansible/group_vars/web/vault.yml
 
-**/.vault_pass
-**/.vault-password
+.vault_pass
+.vault-password
 
 # Allow safe example templates
 !ansible/group_vars/web/vault.example.yml
@@ -67,8 +104,8 @@ id_ed25519
 # Python
 __pycache__/
 *.py[cod]
-**/.venv/
-**/venv/
+.venv/
+venv/
 
 # Editor and operating system files
 .vscode/

@@ -22,7 +22,7 @@ python3 --version
 ansible --version
 aws --version
 ```
-![local-statuion-prep](../screenshots/deployment/local-station-prep.png)
+![local-station-prep](../screenshots/deployment/local-station-prep.png)
 
 * **AWS Access:** Active AWS account with IAM permissions to manage EC2, VPC, and Security Groups, plus an approved region.
 
